@@ -38,7 +38,9 @@ PAGES = [
     ("Settings", "settings"),
 ]
 
-st.set_page_config(page_title="Trading bot", page_icon="📈", layout="wide")
+# The About entry keeps the ⋮ menu (top right) visible; it also holds the Light / Dark / System theme picker.
+st.set_page_config(page_title="Trading bot", page_icon="📈", layout="wide",
+                   menu_items={"About": f"Trading bot {tradebot.__version__} · {tradebot.BUILD_DATE}"})
 common.inject_css()
 
 if not common.check_password():

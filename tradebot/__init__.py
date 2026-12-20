@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.9"
+__version__ = "1.10"
 BUILD_DATE = "2026-12-20"
 CHANGES = {
+    "1.10": "Dark theme: the app follows your device's light or dark setting; or pick System, Light or "
+            "Dark in the ⋮ menu (top right).",
     "1.9": "Automatic updates: GitHub builds each new version and the NAS installs it every night at 03:00, "
            "or right away with Settings > Update now. Your settings and data are never touched.",
     "1.8": "Lab: agents see instruments as ASSET_1.. (blind mode), 6-month gap before the locked holdout, "
