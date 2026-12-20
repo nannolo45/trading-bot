@@ -1,9 +1,7 @@
 """Settings page: edits config.yaml (the previous version goes to config_history/)."""
 from __future__ import annotations
 
-import json
 import os
-import re
 import urllib.error
 import urllib.request
 
@@ -12,7 +10,7 @@ import streamlit as st
 import yaml
 
 import tradebot
-from tradebot import library
+from tradebot import library, updates
 from ui.common import page_header, save_config
 
 
@@ -70,57 +68,51 @@ def render(cfg: dict) -> None:
 
 
 
-IMAGE = "nannolo45/trading-bot"   # ghcr.io image the NAS runs (docker-compose.yml)
-
-
-def _version_key(tag: str) -> tuple:
-    return tuple(int(x) for x in tag.split("."))
-
-
 @st.cache_data(ttl=600, show_spinner=False)
 def latest_published() -> str | None:
-    """Newest version GitHub has built (highest version tag of the ghcr.io image), or None if unknown."""
-    registry = os.environ.get("REGISTRY_URL", "https://ghcr.io")
-    try:
-        with urllib.request.urlopen(f"{registry}/token?scope=repository:{IMAGE}:pull", timeout=5) as r:
-            token = json.load(r)["token"]
-        req = urllib.request.Request(f"{registry}/v2/{IMAGE}/tags/list",
-                                     headers={"Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=5) as r:
-            tags = json.load(r).get("tags", [])
-        versions = [t for t in tags if re.fullmatch(r"\d+(\.\d+)*", t)]
-        return max(versions, key=_version_key) if versions else None
-    except Exception:  # offline, GitHub down: just don't show it
-        return None
+    return updates.latest_published()
 
 
 def start_update(url: str, token: str) -> tuple[str, str]:
-    """Ask the updater to install a new version in the background. Returns (kind, message)."""
+    """Ask the updater to install the new version in the background. Returns (kind, message)."""
     req = urllib.request.Request(url.rstrip("/") + "/v1/update?async=true", method="POST",
                                  headers={"Authorization": f"Bearer {token}"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            if r.status == 202:
-                return "info", ("Update started. The updater downloads the new version (a few minutes on the "
-                                "NAS), then restarts the app: you'll see a connection error for a moment. "
-                                "Reload the page afterwards.")
-            return "success", "You already have the latest version."
+        with urllib.request.urlopen(req, timeout=15):
+            return "ok", ""
     except urllib.error.HTTPError as e:
         if e.code == 429:
-            return "info", "An update is already running. Reload the page in a few minutes."
+            return "ok", ""  # one is already running: follow it
         if e.code == 401:
             return "error", "The updater refused the request: UPDATE_TOKEN differs between the app and the updater."
         return "error", f"The updater answered with an error ({e.code}). Try again later."
     except urllib.error.URLError as e:
         if isinstance(e.reason, ConnectionRefusedError):
             return "error", "The updater isn't running. Start the updater container in the Docker app."
-        return "info", "Update started. Reload the page in a few minutes."
+        return "ok", ""
     except OSError:  # timeout, or the updater restarting this container right now
-        return "info", "Update started. Reload the page in a few minutes."
+        return "ok", ""
+
+
+@st.fragment(run_every=1)
+def update_progress() -> None:
+    """Progress bar for an update started here. The app restarts near the end: the page shows a
+    connection error for a moment, then comes back on the new version and shows it as done."""
+    state = updates.read()
+    if not state:
+        return
+    frac, text, status = updates.progress(state, tradebot.__version__, os.environ.get("APP_BUILD", ""))
+    st.progress(frac, text=text)
+    if status == "running":
+        st.caption("The bar is an estimate. Near the end the page shows a connection error for a moment "
+                   "while the app restarts; it comes back by itself.")
+        return
+    updates.clear()
+    (st.success if status == "done" else st.error)(text)
 
 
 def updates_section() -> None:
-    """Version info and the "Update now" button (asks the updater container on the NAS)."""
+    """Version info, the "Update now" button and its progress bar (the updater container on the NAS)."""
     st.subheader("Updates")
     build = os.environ.get("APP_BUILD", "")[:7]
     running = f"Running version **{tradebot.__version__}** ({tradebot.BUILD_DATE}{', build ' + build if build else ''})."
@@ -129,8 +121,12 @@ def updates_section() -> None:
         st.write(running)
         st.caption("Automatic updates run on the NAS. Here, update by getting the new files.")
         return
+    if updates.read():
+        st.write(running)
+        update_progress()
+        return
     newest = latest_published()
-    if newest and _version_key(newest) > _version_key(tradebot.__version__):
+    if newest and updates.version_key(newest) > updates.version_key(tradebot.__version__):
         st.write(f"{running} Version **{newest}** is ready to install.")
     elif newest:
         st.write(f"{running} This is the newest version.")
@@ -139,5 +135,16 @@ def updates_section() -> None:
     st.caption("New versions install by themselves every night at 03:00. Updating restarts the app "
                "for a minute and stops the lab's AI connection until it restarts.")
     if st.button("Update now", width="stretch"):
+        with st.spinner("Checking for a new version..."):
+            mb = updates.download_mb(tradebot.__version__)
+        if mb == 0:
+            st.success("You already have the latest version.")
+            return
+        newer = newest if newest and updates.version_key(newest) > updates.version_key(tradebot.__version__) else None
+        updates.start(tradebot.__version__, newer, mb)
         kind, msg = start_update(url, os.environ.get("UPDATE_TOKEN", ""))
-        getattr(st, kind)(msg)
+        if kind == "error":
+            updates.clear()
+            st.error(msg)
+            return
+        st.rerun()
