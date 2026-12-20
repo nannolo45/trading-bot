@@ -2,9 +2,12 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.16"
+__version__ = "1.17"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.17": "A page that stays blank now reloads itself after 20 seconds (at most three times in a row). "
+            "Coming back to the app on the phone within 10 minutes keeps where you were. Streamlit is "
+            "pinned to a tested version instead of whatever is newest on the night of the build.",
     "1.16": "Progress bar for Update now: checking, downloading (with the size), restarting, then done. "
             "It survives the app's restart and says if the update didn't finish.",
     "1.15": "Gatekeeper: the AI model on your PC can run in LM Studio as well as Ollama.",
