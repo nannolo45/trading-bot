@@ -1,0 +1,12 @@
+.venv
+__pycache__
+.pytest_cache
+runs
+data_cache
+config_history
+.env
+paper
+ntfy_cache
+portfolios/*/results.csv
+lab
+lab_data

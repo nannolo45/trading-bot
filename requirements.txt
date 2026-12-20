@@ -1,0 +1,8 @@
+pandas>=2.2
+numpy>=1.26
+pyyaml>=6.0
+yfinance>=0.2.50
+matplotlib>=3.8      # optional, for the equity chart
+ib_async>=2.0        # optional, only for paper trading with IBKR
+pytest>=8            # optional, for the tests
+mcp>=2.3,<3          # optional, only for the strategy lab's MCP server (lab_mcp.py)

@@ -1,0 +1,9 @@
+name: donchian_breakout
+version: 1
+base: donchian_breakout
+parent: null
+created: 2026-12-05 16:00
+notes: 'Turtle-style breakout: buy a 55-day high, sell a 20-day low.'
+params:
+  entry: 55
+  exit: 20

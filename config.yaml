@@ -1,0 +1,145 @@
+# ---------------------------------------------------------------------------
+# Trading bot configuration. Every number marked ASSUMPTION is a starting
+# point taken from public price lists (Dec 2026). Check them against your own
+# IBKR account and tax situation before trusting the results.
+# ---------------------------------------------------------------------------
+
+backtest:
+  start: "2015-01-01"
+  end: null                 # null = up to today
+  initial_cash_eur: 10000   # split equally across the instruments below
+  close_at_end: true        # sell everything on the last day so the tax report
+                            # compares strategies fairly (see README)
+
+# Each instrument gets an equal slice of capital (a "sleeve"). The strategy
+# switches that sleeve between fully invested and cash.
+#   yahoo:  ticker used to download history (yfinance)
+#   kind:   stock | equity_etf  (decides the German tax treatment)
+#   venue:  XETRA | US          (decides the fee model and currency)
+#   ibkr:   contract used for paper trading
+instruments:
+  - name: iShares Core S&P 500 UCITS ETF (Acc)
+    yahoo: SXR8.DE
+    kind: equity_etf
+    venue: XETRA
+    ibkr: {symbol: SXR8, exchange: IBIS, currency: EUR}
+  - name: SAP
+    yahoo: SAP.DE
+    kind: stock
+    venue: XETRA
+    ibkr: {symbol: SAP, exchange: IBIS, currency: EUR}
+  - name: Apple
+    yahoo: AAPL
+    kind: stock
+    venue: US
+    ibkr: {symbol: AAPL, exchange: SMART, currency: USD}
+  - name: Microsoft
+    yahoo: MSFT
+    kind: stock
+    venue: US
+    ibkr: {symbol: MSFT, exchange: SMART, currency: USD}
+
+# Strategies live in strategies/<name>/vNNN.yaml (see docs/STRATEGIES.md).
+# These are the ones the command line runs by default; "name" = its latest version.
+active_strategies:
+  - sma_crossover
+  - momentum
+  - donchian_breakout
+  - rsi_mean_reversion
+
+# ASSUMPTION: IBKR Ireland "Fixed" pricing for retail clients.
+costs:
+  XETRA:                    # in EUR
+    pct: 0.0005             # 0.05% of trade value
+    min: 3.00
+    max: 99.00
+  US:                       # in USD
+    per_share: 0.005
+    min: 1.00
+    max_pct: 0.01           # capped at 1% of trade value
+  fx:                       # EUR<->USD conversion for every US trade
+    pct: 0.00002            # 0.002%
+    min_usd: 2.00
+  slippage_bps: 5           # ASSUMPTION: 0.05% worse than the open price
+
+# German tax for a private investor (Abgeltungsteuer).
+tax:
+  rate: 0.25
+  soli: 0.055
+  church_tax: 0.0           # 0.08 in Bavaria/Baden-Wuerttemberg, 0.09 elsewhere, 0 if not a member
+  allowance_eur: 1000       # Sparer-Pauschbetrag; lower it if your bank already uses part of it
+  flex_query_id: ""         # IBKR Flex Query id for the tax export (token goes in .env: IBKR_FLEX_TOKEN)
+  partial_exemption:        # Teilfreistellung
+    equity_etf: 0.30        # 30% of gains on equity funds are tax free
+
+# Paper trading through IBKR. Off until you set it up (see README).
+ibkr:
+  enabled: false
+  host: 127.0.0.1
+  port: 7497                # 7497 = TWS paper, 4002 = IB Gateway paper
+  client_id: 17
+  strategy: sma_crossover/v001   # a strategy version, or a portfolio such as portfolio:core/v002
+  capital_fraction: 1.0     # share of the account's net liquidation value to use
+  schedule_time: "08:30"    # German time: plan (and maybe send) the day's orders
+  snapshot_time: "22:30"    # German time: save account value and fills, compare with the backtest
+  auto_execute: false       # true = the scheduler sends orders; false = it only logs a preview
+  orders:                   # checks on every order (see tradebot/ibkr.py)
+    max_order_eur: 10000
+    max_orders_per_run: 10
+    max_price_deviation_pct: 5   # orders are limit orders at most 5% away from the last close
+
+# Phone alerts (see tradebot/alerts.py and README). Off until you set them up.
+alerts:
+  enabled: false
+  provider: ntfy            # ntfy (self-hosted on the NAS) or telegram
+  ntfy_url: http://ntfy:80  # the ntfy container; outside Docker use http://<nas>:8090
+  topic: tradebot-change-me # pick something hard to guess
+  quiet_hours: "22:45-07:30"   # only urgent alerts (errors, kill switch, stops) at night
+  tracking_gap_pct: 3.0
+  events:
+    orders: true
+    errors: true
+    kill_switch: true
+    stops: true
+    tracking_gap: true
+    daily_summary: true
+
+# Strategy lab for AI agents (see docs/LAB.md). Drafts live in lab/, crystallized
+# strategies in strategies/. The lab never touches the paper account.
+lab:
+  # blind_agents: true      # agents see ASSET_1.. instead of names (docs/LAB.md, Blind mode)
+  # embargo_months: 6       # unused gap between the research years and the locked holdout
+  # Instruments the lab tests on. The list above stays the paper bot's. Strategies
+  # crystallized on this list can only paper trade once the list above matches.
+  # IBKR symbols: check them in TWS before paper trading these.
+  instruments:
+    - {name: iShares Core S&P 500 UCITS ETF (Acc), yahoo: SXR8.DE, kind: equity_etf, venue: XETRA,
+       ibkr: {symbol: SXR8, exchange: IBIS, currency: EUR}}
+    - {name: iShares STOXX Europe 600 UCITS ETF, yahoo: EXSA.DE, kind: equity_etf, venue: XETRA,
+       ibkr: {symbol: EXSA, exchange: IBIS, currency: EUR}}
+    - {name: iShares Core MSCI EM IMI UCITS ETF, yahoo: IS3N.DE, kind: equity_etf, venue: XETRA,
+       ibkr: {symbol: IS3N, exchange: IBIS, currency: EUR}}
+    - {name: iShares Core MSCI Japan IMI UCITS ETF, yahoo: EUNN.DE, kind: equity_etf, venue: XETRA,
+       ibkr: {symbol: EUNN, exchange: IBIS, currency: EUR}}
+    - {name: iShares Core Euro Government Bond UCITS ETF, yahoo: EUNH.DE, kind: bond_etf, venue: XETRA,
+       ibkr: {symbol: EUNH, exchange: IBIS, currency: EUR}}
+    - {name: Xetra-Gold, yahoo: 4GLD.DE, kind: gold_etc, venue: XETRA,
+       ibkr: {symbol: 4GLD, exchange: IBIS, currency: EUR}}   # tax-free after 1 year
+  holdout_years: 2              # most recent years, hidden until crystallize
+  daily_backtest_budget: 1000   # per agent per day (a walk-forward counts every run)
+  max_holdout_attempts: 3       # per family (a draft and its forks)
+  walk_forward: {train_years: 4, test_years: 1}
+  gate:                         # all must pass to crystallize
+    min_round_trips: 30
+    walk_forward_positive_share: 0.6
+    robustness_keep: 0.7        # neighbouring settings keep 70% of the yearly return
+    deflated_sharpe_confidence: 0.95
+    min_positive_instruments: 2
+    drawdown_reduction: 0.25    # holdout: beat buy-and-hold, or be within
+    similar_return_pct: 0.5     #   0.5 points/yr with a 25% smaller max drawdown
+
+# Gatekeeper, phase 0 (docs/GATEKEEPER.md): logs a daily situation card and what simple
+# rules would decide. Shadow mode only: it never changes an order.
+gatekeeper:
+  shadow: true
+  time: "08:15"

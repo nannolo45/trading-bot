@@ -1,0 +1,23 @@
+name: core
+version: 1
+parent: null
+created: 2026-12-05 23:00
+notes: 12-1 momentum on every instrument, equal weight, at most 90% invested and 35% per position.
+strategies:
+- momentum/v001
+combine: any
+sizing:
+  method: equal_weight
+  fixed_eur: 2000.0
+  vol_lookback: 60
+limits:
+  max_invested_pct: 90.0
+  max_position_pct: 35.0
+  max_positions: 0
+  min_cash_eur: 0.0
+trading:
+  min_trade_eur: 300.0
+  rebalance_band_pct: 20.0
+ranking:
+  lookback: 126
+risk: {}

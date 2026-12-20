@@ -1,0 +1,19 @@
+"""Starter backtesting and paper trading toolkit for a German retail investor."""
+
+# Shown in the app's sidebar, so you can see that an update worked.
+# Bump both on every update.
+__version__ = "1.9"
+BUILD_DATE = "2026-12-20"
+CHANGES = {
+    "1.9": "Automatic updates: GitHub builds each new version and the NAS installs it every night at 03:00, "
+           "or right away with Settings > Update now. Your settings and data are never touched.",
+    "1.8": "Lab: agents see instruments as ASSET_1.. (blind mode), 6-month gap before the locked holdout, "
+           "look-alike strategies count as one family. Gatekeeper phase 0: daily situation card and rule "
+           "decision in shadow mode (Lab page, Gatekeeper tab), replay dataset for training.",
+    "1.7": "Separate lab instrument list (six Xetra funds incl. bonds and gold); bond ETF and gold tax rules; "
+           "paper bot refuses strategies tested on other instruments.",
+    "1.6": "See when an AI agent is connected and follow its work live (sidebar and Lab page, Live tab).",
+    "1.5": "Version shown in the sidebar; start the lab's AI connection from the Lab page.",
+    "1.4": "Strategy brief required when the lab crystallizes a strategy.",
+    "1.3": "Strategy lab for AI agents (rule recipes, gate, MCP server, Lab page).",
+}

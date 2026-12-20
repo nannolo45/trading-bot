@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+reports/
+runs/*
+data_cache/*
+config_history/*
+paper/*
+lab/*
+lab_data/*
+ntfy_cache/*
+!*/.keep
+portfolios/*/results.csv
+strategies/*/results.csv
+strategies/*/validation.csv

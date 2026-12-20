@@ -1,0 +1,9 @@
+name: sma_crossover
+version: 1
+base: sma_crossover
+parent: null
+created: 2026-12-05 16:00
+notes: 'Golden cross: invested while the 50-day average is above the 200-day average.'
+params:
+  fast: 50
+  slow: 200

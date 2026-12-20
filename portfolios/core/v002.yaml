@@ -1,0 +1,32 @@
+name: core
+version: 2
+parent: portfolio:core/v001
+created: 2026-12-05 23:00
+notes: Same as v001 plus risk controls - 15% trailing stop, kill switch at 15% below peak or a 5% daily loss (stops new buys), hard 35% position cap.
+strategies:
+- momentum/v001
+combine: any
+sizing:
+  method: equal_weight
+  fixed_eur: 2000.0
+  vol_lookback: 60
+limits:
+  max_invested_pct: 90.0
+  max_position_pct: 35.0
+  max_positions: 0
+  min_cash_eur: 0.0
+trading:
+  min_trade_eur: 300.0
+  rebalance_band_pct: 20.0
+ranking:
+  lookback: 126
+risk:
+  stop_loss_pct: 0.0
+  trailing_stop_pct: 15.0
+  atr_stop_mult: 0.0
+  reentry: signal_reset
+  hard_position_cap: true
+  kill_switch_drawdown_pct: 15.0
+  kill_switch_daily_loss_pct: 5.0
+  kill_switch_action: stop_buys
+  rearm_days: 20

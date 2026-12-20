@@ -1,0 +1,105 @@
+# Trading bot on a home server (tested layout for a UGREEN NAS with Docker).
+#
+#   docker compose up -d                     # web app + updater
+#   docker compose --profile paper up -d     # + IB Gateway (paper) + scheduler + ntfy alerts
+#
+# The app's image is built by GitHub (.github/workflows/docker.yml) on every new version.
+# The updater service installs it each night at 03:00, or when you press "Update now"
+# in the app's Settings page. Your data below is never touched by an update.
+#
+# Data lives next to this file (config.yaml, strategies/, portfolios/, paper/, runs/,
+# data_cache/, config_history/, lab/, lab_data/),
+# so the same settings and results show up on every device.
+
+services:
+  app:
+    image: ghcr.io/nannolo45/trading-bot:latest
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"   # the updater may replace this container
+    ports:
+      - "8501:8501"          # open http://<nas-address>:8501
+      - "8765:8765"          # lab AI connection (start it on the Lab page); Tailscale only, never forward
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      LAB_MCP_TOKEN: ${LAB_MCP_TOKEN:-}   # optional; otherwise the Lab page makes one
+      IBKR_HOST: ib-gateway
+      IBKR_PORT: "4004"      # paper port inside the Docker network
+      UPDATER_URL: http://updater:8080
+      UPDATE_TOKEN: ${UPDATE_TOKEN:-trading-bot-update}
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./strategies:/app/strategies
+      - ./runs:/app/runs
+      - ./data_cache:/app/data_cache
+      - ./config_history:/app/config_history
+      - ./portfolios:/app/portfolios
+      - ./paper:/app/paper
+      - ./lab:/app/lab
+      - ./lab_data:/app/lab_data
+
+  scheduler:
+    image: ghcr.io/nannolo45/trading-bot:latest
+    profiles: [paper]
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    restart: unless-stopped
+    command: ["python", "scheduler.py"]
+    environment:
+      IBKR_HOST: ib-gateway
+      IBKR_PORT: "4004"
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./strategies:/app/strategies
+      - ./runs:/app/runs
+      - ./data_cache:/app/data_cache
+      - ./portfolios:/app/portfolios
+      - ./paper:/app/paper
+    depends_on: [ib-gateway]
+
+  updater:                   # installs new versions of the app (Watchtower, maintained fork)
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TZ: Europe/Berlin
+      WATCHTOWER_LABEL_ENABLE: "true"            # only the app and scheduler, never the IBKR gateway
+      WATCHTOWER_SCHEDULE: "0 0 3 * * *"         # every night at 03:00
+      WATCHTOWER_CLEANUP: "true"                 # delete the old image afterwards
+      WATCHTOWER_HTTP_API_UPDATE: "true"         # "Update now" button in the app
+      WATCHTOWER_HTTP_API_PERIODIC_POLLS: "true" # keep the nightly check as well
+      WATCHTOWER_HTTP_API_TOKEN: ${UPDATE_TOKEN:-trading-bot-update}
+    # No ports published: only the app can reach the updater.
+
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:stable   # has ARM64 builds for the NAS
+    profiles: [paper]
+    restart: unless-stopped
+    environment:
+      TWS_USERID: ${TWS_USERID}
+      TWS_PASSWORD: ${TWS_PASSWORD}
+      TRADING_MODE: paper    # fixed: this setup never logs in to a live account
+      READ_ONLY_API: "no"
+      TWOFA_TIMEOUT_ACTION: restart
+      AUTO_RESTART_TIME: "11:59 PM"
+      TIME_ZONE: Europe/Berlin
+    # No ports published: only the app and scheduler containers can reach it.
+
+  ntfy:                      # phone alerts; subscribe in the ntfy app to http://<nas>:8090/<topic>
+    image: binwiederhier/ntfy
+    profiles: [paper]
+    command: serve
+    restart: unless-stopped
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-http://nas:8090}   # the address your phone uses (Tailscale name)
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh           # needed for instant iPhone notifications
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      TZ: Europe/Berlin
+    ports:
+      - "8090:80"            # reach it through Tailscale only; don't forward this port on your router
+    volumes:
+      - ./ntfy_cache:/var/cache/ntfy

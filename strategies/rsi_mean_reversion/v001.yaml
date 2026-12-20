@@ -1,0 +1,12 @@
+name: rsi_mean_reversion
+version: 1
+base: rsi_mean_reversion
+parent: null
+created: 2026-12-05 16:00
+notes: 'RSI(2) dip buying in an uptrend: buy below 10, sell above 70, only above the
+  200-day average.'
+params:
+  period: 2
+  lower: 10
+  upper: 70
+  trend: 200

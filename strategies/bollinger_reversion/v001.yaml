@@ -1,0 +1,11 @@
+name: bollinger_reversion
+version: 1
+base: bollinger_reversion
+parent: null
+created: 2026-12-05 16:00
+notes: Buy closes below the lower Bollinger band (20, 2) in an uptrend; sell back
+  at the middle band.
+params:
+  period: 20
+  num_std: 2.0
+  trend: 200

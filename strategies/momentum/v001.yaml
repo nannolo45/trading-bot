@@ -1,0 +1,10 @@
+name: momentum
+version: 1
+base: momentum
+parent: null
+created: 2026-12-05 16:00
+notes: 12-1 time-series momentum, checked at each month end.
+params:
+  lookback: 252
+  skip: 21
+  rebalance: monthly

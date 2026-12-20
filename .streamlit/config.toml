@@ -1,0 +1,17 @@
+# Look of the app (direction A: Streamlit, tidied up). Docs: https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+[theme]
+base = "light"
+primaryColor = "#ff4b4b"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f0f2f6"
+textColor = "#31333f"
+borderColor = "#e6e8ee"
+showWidgetBorder = true
+baseRadius = "medium"
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[browser]
+gatherUsageStats = false

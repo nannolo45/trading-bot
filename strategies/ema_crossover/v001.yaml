@@ -1,0 +1,9 @@
+name: ema_crossover
+version: 1
+base: ema_crossover
+parent: null
+created: 2026-12-05 16:00
+notes: Faster trend filter with exponential averages (20/100).
+params:
+  fast: 20
+  slow: 100

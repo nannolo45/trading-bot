@@ -1,0 +1,11 @@
+name: macd_trend
+version: 1
+base: macd_trend
+parent: null
+created: 2026-12-05 16:00
+notes: 'MACD 12/26/9: invested while MACD is above its signal line and above zero.'
+params:
+  fast: 12
+  slow: 26
+  signal: 9
+  require_positive: 1
