@@ -41,9 +41,14 @@ def test_lab_page(tmp_path, monkeypatch):
     assert any("Agent working" in m.value and "Parameter sweep" in m.value for m in at.sidebar.markdown)
     assert any("Parameter sweep" in m.value and "lab:dip" in m.value for m in at.markdown)   # Live tab
     assert any(b.label == "Start" for b in at.button)
+    assert not any("Ride the trend" in m.value for m in at.markdown)   # only the open tab is built
+    at.session_state["lab_tab"] = "Setup"
+    at.run()
+    next(b for b in at.button if b.label == "Use these six funds for the lab").click().run()
+    at.session_state["lab_tab"] = "Candidates"
+    at.run()
     assert any("trend_ai" in m.value for m in at.markdown)
     assert any("Ride the trend" in m.value for m in at.markdown)
-    next(b for b in at.button if b.label == "Use these six funds for the lab").click().run()
     assert len(yaml.safe_load(Path("config.yaml").read_text())["lab"]["instruments"]) == 6
     next(b for b in at.button if b.label == "Put on the paper account").click().run()
     assert not at.exception

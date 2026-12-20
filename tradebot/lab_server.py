@@ -20,6 +20,8 @@ from pathlib import Path
 
 import yaml
 
+from .config import read_yaml
+
 ROOT = Path("lab")
 STATE = ROOT / "mcp_server.yaml"
 TOKEN = ROOT / "mcp_token"
@@ -31,7 +33,7 @@ _procs: dict[int, subprocess.Popen] = {}   # children started by this app proces
 def _state() -> dict:
     if not STATE.exists():
         return {}
-    return yaml.safe_load(STATE.read_text(encoding="utf-8")) or {}
+    return read_yaml(STATE) or {}
 
 
 def _save(**changes) -> dict:
