@@ -1,16 +1,32 @@
 # Look of the app (direction A: Streamlit, tidied up). Docs: https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+# Two themes: the app follows the device's light/dark setting, and the ⋮ menu (top right)
+# lets each browser pick System, Light or Dark.
 [theme]
-base = "light"
+showWidgetBorder = true
+baseRadius = "medium"
+
+[theme.light]
 primaryColor = "#ff4b4b"
 backgroundColor = "#ffffff"
 secondaryBackgroundColor = "#f0f2f6"
 textColor = "#31333f"
 borderColor = "#e6e8ee"
-showWidgetBorder = true
-baseRadius = "medium"
+
+[theme.dark]
+primaryColor = "#ff5f5f"
+backgroundColor = "#0f1117"
+secondaryBackgroundColor = "#1b1e27"
+textColor = "#e4e6ec"
+borderColor = "#2c303c"
+linkColor = "#7cb4ff"
+dataframeHeaderBackgroundColor = "#1b1e27"
+
+[theme.dark.sidebar]
+backgroundColor = "#151821"
+secondaryBackgroundColor = "#1f2330"
 
 [client]
-toolbarMode = "minimal"
+toolbarMode = "minimal"  # the menu only holds About and the theme picker
 showSidebarNavigation = false
 
 [browser]

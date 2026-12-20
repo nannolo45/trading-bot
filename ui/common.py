@@ -41,26 +41,28 @@ GUIDE = Path("docs") / "STRATEGIES.md"
 ROADMAP = Path("docs") / "ROADMAP.md"
 
 BH_LABEL = "Buy & hold"
-INK = "#31333f"
+INK = "#8a8f9c"  # buy & hold line: mid grey, readable on the light and the dark theme
 PALETTE = ["#ff4b4b", "#0068c9", "#29b09d", "#ffa421", "#7d53de", "#83c9ff", "#6d3fc0"]
 
 CSS = """
 <style>
-/* Direction A: Streamlit, tidied up. Readable width on a PC, full width on a phone. */
+/* Direction A: Streamlit, tidied up. Readable width on a PC, full width on a phone.
+   Colours here must work on both themes (light and dark, see .streamlit/config.toml):
+   use see-through tints and mid greys, never a solid white or near-black. */
 .block-container {max-width: 1200px; padding-top: 2.2rem; padding-bottom: 3rem;}
 h1 {font-size: 2.1rem !important; padding-bottom: 0.1rem !important;}
 /* Sidebar page list: radio buttons drawn as a menu */
 section[data-testid="stSidebar"] div[role="radiogroup"] {gap: 2px;}
 section[data-testid="stSidebar"] div[role="radiogroup"] label {
   padding: 8px 12px; border-radius: 8px; width: 100%; margin: 0; min-height: 40px; align-items: center;}
-section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {background: rgba(255,255,255,0.6);}
-section[data-testid="stSidebar"] div[role="radiogroup"] [data-testid="stRadioOption"][data-selected="true"] {background: #ffffff; font-weight: 600;}
+section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {background: rgba(128,132,149,0.14);}
+section[data-testid="stSidebar"] div[role="radiogroup"] [data-testid="stRadioOption"][data-selected="true"] {background: rgba(255,75,75,0.12); font-weight: 600;}
 section[data-testid="stSidebar"] div[role="radiogroup"] [data-testid="stRadioOption"][data-selected="true"] p {color: #ff4b4b;}
 section[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:not([data-testid="stMarkdownContainer"]) {display: none;}
 .tb-chip {display: inline-block; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 6px;
-  border: 1px solid #d5d8e0; font-family: "Source Code Pro", monospace; font-size: 0.85rem; white-space: nowrap;}
-.tb-chip.on {border-color: #ff4b4b; color: #c2181d; background: #fff1f1;}
-.tb-chip.draft {border-style: dashed; color: #5c5f6b;}
+  border: 1px solid rgba(128,132,149,0.45); font-family: "Source Code Pro", monospace; font-size: 0.85rem; white-space: nowrap;}
+.tb-chip.on {border-color: #ff4b4b; color: #ff4b4b; background: rgba(255,75,75,0.10);}
+.tb-chip.draft {border-style: dashed; opacity: 0.75;}
 .tb-arrow {color: #9aa0ad; margin-right: 4px;}
 .tb-dot {display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px;}
 </style>

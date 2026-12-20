@@ -133,10 +133,14 @@ lists the changes. A version whose tests fail on GitHub is never published.
 open the `trading-bot` project, replace its compose file with the new
 `docker-compose.yml` and redeploy. Nothing in `.env` needs to change.
 
+**Light or dark:** the app follows your phone's or PC's light/dark setting. To pick
+one yourself, open the ⋮ menu at the top right and choose System, Light or Dark. Each browser remembers its own choice. The colours of both
+themes are in `.streamlit/config.toml`.
+
 ## Run it on a PC instead
 
 ```bash
-pip install -r requirements.txt streamlit
+pip install -r requirements.txt "streamlit>=1.50"
 streamlit run app.py
 ```
 
