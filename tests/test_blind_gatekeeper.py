@@ -138,3 +138,65 @@ def test_shadow_day_logs_card_and_rule_decision(labdir, monkeypatch):
     entry = gatekeeper.shadow_day(cfg, prices, SPEC)
     assert entry["mode"] == "shadow" and entry["deciders"]["rules"]["action"] in gatekeeper.RULE_ACTIONS
     assert gatekeeper.recent(5)[0]["card"]["date"] == entry["card"]["date"]
+
+
+# ------------------------------------------------------- gatekeeper model --
+from tradebot import gatekeeper_model  # noqa: E402
+
+CFG_ON = {"gatekeeper": {"model": {"enabled": True, "url": "http://pc:11434", "name": "qwen3.5:9b"}}}
+
+
+def _card():
+    prices = {"SXR8.DE": _px(), "4GLD.DE": _px(seed=2)}
+    return gatekeeper.situation_card({"instruments": [{"yahoo": "SXR8.DE", "name": "S&P fund"}]}, prices, SPEC)
+
+
+def test_model_sees_a_blind_card_and_its_answer_is_checked():
+    seen = {}
+
+    def post(url, body, timeout):
+        seen.update(url=url, body=body)
+        return {"message": {"content": json.dumps({"action": "hold_buys", "confidence": 1.7, "reason": "fast fall"})}}
+    ans = gatekeeper_model.ask(CFG_ON, _card(), post=post)
+    assert ans["action"] == "hold_buys" and ans["confidence"] == 1.0 and ans["model"] == "qwen3.5:9b"
+    assert seen["url"] == "http://pc:11434/api/chat" and seen["body"]["options"]["temperature"] == 0
+    user = seen["body"]["messages"][1]["content"]
+    for leak in ("SXR8", "4GLD", "S&P fund", "test", _card()["date"]):
+        assert leak not in user
+    assert "ASSET_1" in user and "ASSET_2" in user
+    assert seen["body"]["format"]["properties"]["action"]["enum"] == gatekeeper.RULE_ACTIONS
+
+
+@pytest.mark.parametrize("content", ['{"action": "sell_everything", "confidence": 1, "reason": "x"}', "not json"])
+def test_invalid_model_answers_become_logged_errors(content):
+    ans = gatekeeper_model.ask(CFG_ON, _card(), post=lambda *a: {"message": {"content": content}})
+    assert "error" in ans and "action" not in ans
+
+
+def test_unreachable_pc_is_an_error_not_a_crash(labdir):
+    cfg = {**labdir, "gatekeeper": {"model": {"enabled": True, "url": "http://127.0.0.1:9", "timeout_s": 2}}}
+    entry = gatekeeper.shadow_day(cfg, {"A.DE": _px(), "B.DE": _px(seed=2)}, SPEC)
+    assert "error" in entry["deciders"]["model"] and entry["deciders"]["rules"]["action"]
+    assert "can't reach" in gatekeeper_model.check(cfg)["message"].lower()
+
+
+def test_check_says_when_the_model_is_not_downloaded():
+    res = gatekeeper_model.check(CFG_ON, get=lambda url: {"models": [{"name": "qwen3.5:4b"}]})
+    assert not res["ok"] and "isn't downloaded" in res["message"]
+    assert gatekeeper_model.check(CFG_ON, get=lambda url: {"models": [{"name": "qwen3.5:9b"}]})["ok"]
+
+
+def test_model_is_scored_on_later_weeks_only(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = gatekeeper.replay({}, {"A.DE": _px(900, crash_at=600), "B.DE": _px(900, seed=5)}, SPEC, step=5, horizon=20)
+    asked = []
+
+    def asker(card):
+        asked.append(card["date"])
+        return {"action": "flag", "confidence": 0.5, "reason": "r", "model": "m"}
+    res = gatekeeper_model.evaluate({}, rows, n=10, train_share=0.6, asker=asker)
+    cut = sorted(r["date"] for r in rows)[int(len(rows) * 0.6)]
+    assert len(asked) == 10 and min(asked) >= cut
+    p = res["avg_return_per_decision_pct"]
+    assert p["model"] == p["always_proceed"]          # flag trades like proceed
+    assert (tmp_path / res["saved"]).exists()

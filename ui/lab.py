@@ -2,6 +2,7 @@
 they crystallized. Putting one on the paper account is your call, here or on the Paper page."""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -264,14 +265,18 @@ def render(cfg: dict) -> None:
 
 
 def gatekeeper_tab(cfg: dict) -> None:
-    """Phase 0 of the gatekeeper: daily situation cards and the rule decision, in shadow mode."""
-    from tradebot import gatekeeper
+    """The gatekeeper in shadow mode: daily situation cards, the rule decision and, when set
+    up, the local AI model's opinion. Nothing here is acted on."""
+    from tradebot import gatekeeper, gatekeeper_model
     gk = gatekeeper.settings(cfg)
+    gm = gatekeeper_model.settings(cfg)
     st.markdown("**Gatekeeper (shadow mode)**: every weekday at "
-                f"{gk['time']} the scheduler writes down the situation for the paper strategy and what simple "
-                "rules would decide (go ahead, hold new buys, alert you, re-check the strategy). "
-                "Nothing is acted on: this builds the record a future AI gatekeeper must beat.")
-    if st.button("Make today's card now", help="Downloads fresh prices and logs a card for the paper strategy."):
+                f"{gk['time']} the scheduler writes down the situation for the paper strategy, what simple "
+                "rules would decide (go ahead, hold new buys, alert you, re-check the strategy) and, once it is "
+                "set up, what the AI model on your PC thinks. Nothing is acted on: this is the record an AI "
+                "gatekeeper has to beat before it gets any say.")
+    if st.button("Make today's card now", help="Downloads fresh prices and logs a card for the paper strategy "
+                                               "(and asks the model, if it is switched on)."):
         with st.spinner("Building today's card..."):
             try:
                 gatekeeper.shadow_day(cfg)
@@ -281,14 +286,68 @@ def gatekeeper_tab(cfg: dict) -> None:
     if not rows:
         st.info("No cards yet. They appear after the scheduler's first morning run, or press the button.")
     else:
+        def model_cell(r, key):
+            m = r["deciders"].get("model")
+            if not m:
+                return ""
+            if "error" in m:
+                return "error" if key == "action" else m["error"]
+            return m["action"] if key == "action" else f"{m['reason']} ({m['confidence']:.0%})"
         st.dataframe(pd.DataFrame([dict(
             date=r["card"]["date"], strategy=r["card"].get("strategy"), rules=r["deciders"]["rules"]["action"],
-            why="; ".join(r["deciders"]["rules"]["reasons"]),
-            planned_buys=r["card"]["book"]["planned_buys"], planned_sells=r["card"]["book"]["planned_sells"],
-            strategy_6m=r["card"]["book"]["strategy_6m_pct"], buy_hold_6m=r["card"]["book"]["buy_hold_6m_pct"])
+            rules_why="; ".join(r["deciders"]["rules"]["reasons"]),
+            model=model_cell(r, "action"), model_why=model_cell(r, "why"),
+            planned_buys=r["card"]["book"]["planned_buys"], planned_sells=r["card"]["book"]["planned_sells"])
             for r in rows]), hide_index=True, width="stretch")
         with st.expander("Latest card in full"):
             st.json(rows[0]["card"])
-    replays = sorted(gatekeeper.LAB_ROOT.glob("replay_*.jsonl")) if gatekeeper.LAB_ROOT.exists() else []
-    st.caption(f"Replay datasets from the lab (training data): {len(replays)}. Agents make them with "
-               "`python lab.py gatekeeper-replay <strategies>` or the MCP tool gatekeeper_replay.")
+
+    with st.container(border=True):
+        st.markdown("**AI model on your PC** (Ollama)")
+        st.caption("See docs/GATEKEEPER.md for the one-time setup on the PC. The model only gives its opinion; "
+                   "it can't place or stop orders.")
+        c1, c2 = st.columns(2)
+        url = c1.text_input("Ollama address", gm["url"], help="Your PC's Tailscale name or home-network address, "
+                                                             "port 11434, e.g. http://my-pc:11434")
+        name = c2.text_input("Model", gm["name"], help="qwen3.5:9b (default) or the lighter qwen3.5:4b")
+        enabled = st.toggle("Ask the model every morning", gm["enabled"])
+        b1, b2 = st.columns(2)
+        if b1.button("Save model settings"):
+            g = dict(cfg.get("gatekeeper") or {})
+            g["model"] = {**(g.get("model") or {}), "url": url.strip(), "name": name.strip(), "enabled": bool(enabled)}
+            save_config({**cfg, "gatekeeper": g})
+            st.success("Saved.")
+            st.rerun()
+        if b2.button("Test the connection"):
+            res = gatekeeper_model.check({**cfg, "gatekeeper": {"model": {**gm, "url": url.strip(), "name": name.strip()}}})
+            (st.success if res["ok"] else st.error)(res["message"])
+
+        replay = gatekeeper_model.latest_replay()
+        st.markdown("**Score the model on past weeks**")
+        st.caption("Asks the model about 40 past weeks it has never seen the outcome of and compares what its "
+                   "choices would have earned with always going ahead and with the rules. Takes a few minutes.")
+        if st.button("Score the model", disabled=not gm["enabled"],
+                     help="Switch the model on and save first." if not gm["enabled"] else None):
+            bar = st.progress(0.0, "Asking the model...")
+            try:
+                if replay is None:
+                    bar.progress(0.0, "Replaying past years for the paper strategy first...")
+                    data = lab.Data(cfg)
+                    gatekeeper.run_replay(cfg, [str(cfg["ibkr"]["strategy"])], data)
+                    replay = gatekeeper_model.latest_replay()
+                rows_ = [json.loads(x) for x in replay.read_text(encoding="utf-8").splitlines() if x.strip()]
+                res = gatekeeper_model.evaluate(cfg, rows_, 40,
+                                                progress=lambda k, n: bar.progress(k / n, f"Week {k} of {n}"))
+                if res.get("error"):
+                    st.error(res["error"])
+                else:
+                    p = res["avg_return_per_decision_pct"]
+                    st.dataframe(pd.DataFrame([{"policy": k.replace("_", " "), "avg return per decision %": v}
+                                               for k, v in p.items()]), hide_index=True)
+                    st.caption(f"{res['valid']} of {res['asked']} answers valid, weeks {res['weeks']}. "
+                               f"The model chose: {res['model_actions']}. {res['note']}")
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Couldn't score the model: {type(e).__name__}: {e}")
+        n_rep = len(sorted(gatekeeper.LAB_ROOT.glob("replay_*.jsonl"))) if gatekeeper.LAB_ROOT.exists() else 0
+        st.caption(f"Replay datasets in the lab: {n_rep}. Agents make more with "
+                   "`python lab.py gatekeeper-replay <strategies>` or the MCP tool gatekeeper_replay.")
