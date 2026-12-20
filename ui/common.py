@@ -102,6 +102,14 @@ def chips(items: list[tuple[str, str]]) -> None:
     st.markdown(html, unsafe_allow_html=True)
 
 
+def _tail(path: Path, n: int) -> str:
+    """The last n bytes of a file, without reading the rest (the paper log grows every day)."""
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - n))
+        return f.read().decode("utf-8", errors="ignore")
+
+
 def paper_status(cfg: dict) -> None:
     """Small status card for the sidebar."""
     icfg = cfg.get("ibkr", {})
@@ -110,7 +118,7 @@ def paper_status(cfg: dict) -> None:
     state = "On" if on else "Off"
     last = ""
     if PAPER_LOG.exists():
-        stamps = re.findall(r"=== (\d{4}-\d\d-\d\d \d\d:\d\d)", PAPER_LOG.read_text(encoding="utf-8")[-20000:])
+        stamps = re.findall(r"=== (\d{4}-\d\d-\d\d \d\d:\d\d)", _tail(PAPER_LOG, 20000))
         last = f"<br>Last check {stamps[-1]}" if stamps else ""
     with st.container(border=True):
         st.markdown(

@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from .config import read_yaml
 from . import brief, library, recipe as rcp
 from .data import FX_TICKER, demo_prices
 from .engine import BENCHMARK, run
@@ -213,7 +214,7 @@ def load(ref: str) -> dict:
     path = _dfile(name, int(v[1:]))
     if not path.exists():
         raise LabError(f"No lab draft {ref}")
-    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    spec = read_yaml(path)
     spec["ref"] = ref
     spec["params"] = dict(spec.get("params") or {})
     if spec.get("recipe"):

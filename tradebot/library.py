@@ -29,6 +29,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
+from .config import read_yaml
 from .strategies import STRATEGIES
 
 ROOT = Path("strategies")
@@ -73,7 +74,7 @@ def load(ref: str) -> dict:
     path = _vfile(name, int(v[1:]))
     if not path.exists():
         raise KeyError(f"Unknown strategy version {ref!r}")
-    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    spec = read_yaml(path)
     spec["ref"] = ref
     spec["params"] = dict(spec.get("params") or {})
     if spec.get("recipe"):  # rule recipe (tradebot/recipe.py): the engine gets it through the params

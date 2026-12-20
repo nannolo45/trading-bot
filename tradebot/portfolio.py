@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from .config import read_yaml
 from . import library
 from .risk import RiskManager
 from .costs import affordable_shares, commission, fill_price, fx_fee_usd
@@ -105,7 +106,7 @@ def load(ref: str) -> dict:
     path = ROOT / name / f"{v}.yaml"
     if not path.exists():
         raise KeyError(f"Unknown portfolio version {ref!r}")
-    spec = with_defaults(yaml.safe_load(path.read_text(encoding="utf-8")))
+    spec = with_defaults(read_yaml(path))
     spec.update(ref=ref, kind="portfolio")
     spec["strategy_specs"] = [library.load(s) for s in spec["strategies"]]
     if not spec["strategy_specs"]:
