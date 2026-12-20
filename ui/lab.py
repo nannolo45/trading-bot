@@ -285,6 +285,8 @@ def gatekeeper_tab(cfg: dict) -> None:
                 gatekeeper.shadow_day(cfg)
             except Exception as e:  # noqa: BLE001
                 st.error(f"Couldn't build the card: {type(e).__name__}: {e}")
+    if not gm["enabled"]:
+        st.caption("AI model: off, so the model columns stay empty. Set it up under *AI model on your PC* below.")
     rows = gatekeeper.recent(60)
     if not rows:
         st.info("No cards yet. They appear after the scheduler's first morning run, or press the button.")
@@ -292,7 +294,7 @@ def gatekeeper_tab(cfg: dict) -> None:
         def model_cell(r, key):
             m = r["deciders"].get("model")
             if not m:
-                return ""
+                return "off" if key == "action" else "the model was switched off when this card was made"
             if "error" in m:
                 return "error" if key == "action" else m["error"]
             return m["action"] if key == "action" else f"{m['reason']} ({m['confidence']:.0%})"
@@ -302,11 +304,17 @@ def gatekeeper_tab(cfg: dict) -> None:
             model=model_cell(r, "action"), model_why=model_cell(r, "why"),
             planned_buys=r["card"]["book"]["planned_buys"], planned_sells=r["card"]["book"]["planned_sells"])
             for r in rows]), hide_index=True, width="stretch")
-        with st.expander("Latest card in full"):
-            st.json(rows[0]["card"])
+        latest = json.dumps(rows[0]["card"], indent=2, ensure_ascii=False, default=str)
+        d1, d2 = st.columns(2)
+        d1.download_button("Download latest card", latest, file_name=f"gatekeeper_card_{rows[0]['card']['date']}.json",
+                           mime="application/json", width="stretch")
+        d2.download_button("Download all cards", json.dumps(rows[::-1], indent=2, ensure_ascii=False, default=str),
+                           file_name="gatekeeper_cards.json", mime="application/json", width="stretch",
+                           help="Every logged card with the rules' and the model's decisions, oldest first.")
+        with st.expander("Latest card in full (copy button at the top right)"):
+            st.code(latest, language="json", wrap_lines=True)
 
-    with st.container(border=True):
-        st.markdown("**AI model on your PC** (LM Studio or Ollama)")
+    with st.expander("AI model on your PC (LM Studio or Ollama)", expanded=not gm["enabled"]):
         st.caption("See docs/GATEKEEPER.md for the one-time setup on the PC. The model only gives its opinion; "
                    "it can't place or stop orders.")
         kinds = ["lmstudio", "ollama"]
