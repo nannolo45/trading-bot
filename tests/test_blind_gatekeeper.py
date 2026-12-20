@@ -154,7 +154,7 @@ def _card():
 def test_model_sees_a_blind_card_and_its_answer_is_checked():
     seen = {}
 
-    def post(url, body, timeout):
+    def post(url, body, timeout, api_key=""):
         seen.update(url=url, body=body)
         return {"message": {"content": json.dumps({"action": "hold_buys", "confidence": 1.7, "reason": "fast fall"})}}
     ans = gatekeeper_model.ask(CFG_ON, _card(), post=post)
@@ -200,3 +200,29 @@ def test_model_is_scored_on_later_weeks_only(tmp_path, monkeypatch):
     p = res["avg_return_per_decision_pct"]
     assert p["model"] == p["always_proceed"]          # flag trades like proceed
     assert (tmp_path / res["saved"]).exists()
+
+
+CFG_LM = {"gatekeeper": {"model": {"enabled": True, "url": "http://pc:1234", "name": "qwen/qwen3.5-9b",
+                                   "api_key": "tok"}}}
+
+
+def test_lm_studio_is_detected_and_asked_through_its_openai_api():
+    assert gatekeeper_model.settings(CFG_LM)["provider"] == "lmstudio"
+    assert gatekeeper_model.settings(CFG_ON)["provider"] == "ollama"
+    seen = {}
+
+    def post(url, body, timeout, api_key=""):
+        seen.update(url=url, body=body, key=api_key)
+        reply = '<think>hmm</think>{"action": "flag", "confidence": 0.4, "reason": "trails buy-and-hold"}'
+        return {"choices": [{"message": {"content": reply}}]}
+    ans = gatekeeper_model.ask(CFG_LM, _card(), post=post)
+    assert ans["action"] == "flag" and seen["url"] == "http://pc:1234/v1/chat/completions" and seen["key"] == "tok"
+    fmt = seen["body"]["response_format"]
+    assert fmt["type"] == "json_schema" and fmt["json_schema"]["schema"]["properties"]["action"]["enum"] == gatekeeper.RULE_ACTIONS
+
+
+def test_lm_studio_check_lists_offered_models():
+    ok = gatekeeper_model.check(CFG_LM, get=lambda url: {"data": [{"id": "qwen/qwen3.5-9b"}]})
+    assert ok["ok"]
+    missing = gatekeeper_model.check(CFG_LM, get=lambda url: {"data": [{"id": "qwen/qwen3.5-4b"}]})
+    assert not missing["ok"] and "qwen/qwen3.5-4b" in missing["message"]
