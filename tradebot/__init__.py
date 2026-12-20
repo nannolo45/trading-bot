@@ -2,9 +2,10 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.11"
+__version__ = "1.12"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.12": "Gatekeeper: the AI model on your PC can run in LM Studio as well as Ollama.",
     "1.11": "Gatekeeper phase 1: a local AI model on your PC (Qwen3.5 via Ollama) gives its opinion on each "
             "morning's situation, logged next to the rules and never acted on. Set it up and score it on past "
             "weeks on the Lab page, Gatekeeper tab.",

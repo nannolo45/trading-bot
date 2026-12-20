@@ -303,23 +303,35 @@ def gatekeeper_tab(cfg: dict) -> None:
             st.json(rows[0]["card"])
 
     with st.container(border=True):
-        st.markdown("**AI model on your PC** (Ollama)")
+        st.markdown("**AI model on your PC** (LM Studio or Ollama)")
         st.caption("See docs/GATEKEEPER.md for the one-time setup on the PC. The model only gives its opinion; "
                    "it can't place or stop orders.")
+        kinds = ["lmstudio", "ollama"]
+        kind = st.radio("Runs in", kinds, index=kinds.index(gm["provider"]), horizontal=True,
+                        format_func=lambda k: {"lmstudio": "LM Studio", "ollama": "Ollama"}[k])
+        same = kind == gm["provider"]
         c1, c2 = st.columns(2)
-        url = c1.text_input("Ollama address", gm["url"], help="Your PC's Tailscale name or home-network address, "
-                                                             "port 11434, e.g. http://my-pc:11434")
-        name = c2.text_input("Model", gm["name"], help="qwen3.5:9b (default) or the lighter qwen3.5:4b")
+        url = c1.text_input("Address", gm["url"] if same else ("http://my-pc:1234" if kind == "lmstudio" else "http://my-pc:11434"),
+                            help="Your PC's Tailscale name or home-network address: port 1234 for LM Studio, "
+                                 "11434 for Ollama, e.g. http://my-pc:1234")
+        name = c2.text_input("Model", gm["name"] if same else ("qwen/qwen3.5-9b" if kind == "lmstudio" else "qwen3.5:9b"),
+                             help="LM Studio: qwen/qwen3.5-9b (or qwen/qwen3.5-4b). Ollama: qwen3.5:9b (or qwen3.5:4b).")
+        api_key = ""
+        if kind == "lmstudio":
+            api_key = st.text_input("LM Studio API token (only if you switched on authentication)", gm["api_key"],
+                                    type="password")
         enabled = st.toggle("Ask the model every morning", gm["enabled"])
         b1, b2 = st.columns(2)
         if b1.button("Save model settings"):
             g = dict(cfg.get("gatekeeper") or {})
-            g["model"] = {**(g.get("model") or {}), "url": url.strip(), "name": name.strip(), "enabled": bool(enabled)}
+            g["model"] = {**(g.get("model") or {}), "provider": kind, "url": url.strip(), "name": name.strip(),
+                          "api_key": api_key.strip(), "enabled": bool(enabled)}
             save_config({**cfg, "gatekeeper": g})
             st.success("Saved.")
             st.rerun()
         if b2.button("Test the connection"):
-            res = gatekeeper_model.check({**cfg, "gatekeeper": {"model": {**gm, "url": url.strip(), "name": name.strip()}}})
+            res = gatekeeper_model.check({**cfg, "gatekeeper": {"model": {
+                **gm, "provider": kind, "url": url.strip(), "name": name.strip(), "api_key": api_key.strip()}}})
             (st.success if res["ok"] else st.error)(res["message"])
 
         replay = gatekeeper_model.latest_replay()

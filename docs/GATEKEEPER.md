@@ -54,10 +54,11 @@ find it yet. A model has to show it can before it gets any say.
 ## Phase 1 (built in 1.11): a local AI model's opinion, in shadow mode
 
 Every morning, after the rules, the scheduler sends the same card to an AI model running
-on your PC with [Ollama](https://ollama.com) and logs its answer next to the rules. It
-changes nothing. Default model: **Qwen3.5 9B** (`qwen3.5:9b`, about 6.6 GB). It fits the
+on your PC with [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) and logs
+its answer next to the rules. It changes nothing. Default model: **Qwen3.5 9B**
+(LM Studio `qwen/qwen3.5-9b`, Ollama `qwen3.5:9b`, about 6.6 GB). It fits the
 RTX 3060's 12 GB easily, and speed doesn't matter for one question a day.
-`qwen3.5:4b` is the lighter choice and the likely one to fine-tune later.
+The 4B is the lighter choice and the likely one to fine-tune later.
 
 - The model sees the card *blind*: ASSET_1.. instead of fund names, no date, no strategy
   name, so it judges the numbers rather than what it remembers.
@@ -70,7 +71,28 @@ RTX 3060's 12 GB easily, and speed doesn't matter for one question a day.
   lab replay, and what its choices would have earned is compared with always proceeding
   and with the rules on the same weeks.
 
-### PC setup (once, no terminal)
+### PC setup with LM Studio (once, no terminal)
+
+1. In LM Studio, open **Discover** (magnifying glass), search for `qwen3.5 9b` and
+   download **qwen/qwen3.5-9b** (about 6.6 GB). The 4B (`qwen/qwen3.5-4b`) works too.
+2. Open the **Developer** tab and its server **Settings**:
+   - switch on **Serve on Local Network**, so the NAS can reach it;
+   - switch on **Just-in-Time Model Loading**, so the model loads by itself when the NAS
+     asks (otherwise load it by hand there);
+   - then switch the server on (Status: Running). Port 1234 is the default.
+   - If Windows asks about the firewall, allow **private networks only**.
+3. To have it ready every morning without opening LM Studio: in LM Studio's settings,
+   switch on running the server when you log in (on newer versions this is under
+   *App settings*, "Run LLM server on login"; if your version doesn't have it, just keep
+   LM Studio open).
+4. In the app (Lab page, Gatekeeper tab, *AI model on your PC*): choose **LM Studio**,
+   enter `http://<your PC's Tailscale name>:1234`, keep `qwen/qwen3.5-9b`, switch on
+   *Ask the model every morning*, press **Save model settings**, then **Test the
+   connection**. If you switched on authentication in LM Studio, paste its API token too.
+5. Press **Make today's card now** to see its first answer, and **Score the model** to see
+   how it would have done on past weeks.
+
+### PC setup with Ollama (once, no terminal)
 
 1. Install Ollama from https://ollama.com/download and start it.
 2. Download the model: open the Ollama app, pick `qwen3.5:9b` in the model list at the

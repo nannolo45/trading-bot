@@ -143,7 +143,8 @@ lab:
 gatekeeper:
   shadow: true
   time: "08:15"
-  model:                    # phase 1: a local AI model's opinion via Ollama on your PC (shadow only)
+  model:                    # phase 1: a local AI model's opinion on your PC (shadow only)
     enabled: false
-    url: http://localhost:11434   # e.g. http://my-pc:11434 (Tailscale name of the PC)
-    name: qwen3.5:9b
+    provider: auto              # lmstudio, ollama, or auto (port 1234 = LM Studio)
+    url: http://localhost:11434   # LM Studio: http://my-pc:1234, Ollama: http://my-pc:11434
+    name: qwen3.5:9b            # LM Studio: qwen/qwen3.5-9b
