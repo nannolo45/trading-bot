@@ -2,9 +2,12 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.14"
+__version__ = "1.15"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.15": "A page that stays blank now reloads itself after 20 seconds (at most three times in a row). "
+            "Coming back to the app on the phone within 10 minutes keeps where you were. Streamlit is "
+            "pinned to a tested version instead of whatever is newest on the night of the build.",
     "1.14": "Faster pages: strategy and settings files are read once and remembered, only the open page and "
             "the open Lab tab are built, the first page after a restart no longer waits for the lab's AI "
             "connection, and Paper vs backtest no longer reruns its backtest on every click.",

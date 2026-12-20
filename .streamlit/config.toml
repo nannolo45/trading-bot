@@ -31,3 +31,8 @@ showSidebarNavigation = false
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Keep a phone's session for 10 minutes after its connection drops (screen locked, network
+# switch), so coming back picks up where you were instead of starting over. Default 2 minutes.
+disconnectedSessionTTL = 600
