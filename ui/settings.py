@@ -82,7 +82,8 @@ def updates_section() -> None:
         req = urllib.request.Request(url.rstrip("/") + "/v1/update", method="POST", headers={
             "Authorization": f"Bearer {os.environ.get('UPDATE_TOKEN', '')}"})
         try:
-            with st.spinner("Looking for a new version..."):
+            with st.spinner("Looking for a new version... If there is one, the app restarts: this page then shows "
+                            "\"Connection error\" for a minute or two. Reload it after that."):
                 urllib.request.urlopen(req, timeout=300).read()
             st.success("You already have the latest version.")
         except urllib.error.HTTPError as e:
