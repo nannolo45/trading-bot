@@ -15,6 +15,7 @@
     python lab.py crystallize lab:dip_buyer --explain why.yaml   # full gate, one look at the holdout
     python lab.py journal "Tried a 3-day RSI; too few trades on SAP" --ref lab:dip_buyer
     python lab.py gatekeeper-replay momentum/v001 lab:dip_buyer   # label past situations for the gatekeeper
+    python lab.py gatekeeper-model-eval --n 60          # ask the local model (Ollama) about past weeks
     python lab.py snapshot                               # zip data_cache/ for agents without Yahoo
     python lab.py load-snapshot lab_data_snapshot.zip    # unpack it into lab_data/
 
@@ -76,6 +77,9 @@ def main(argv=None) -> int:
     r = sub.add_parser("read-journal"); r.add_argument("--limit", type=int, default=30)
     g = sub.add_parser("gatekeeper-replay", help="replay research years: what each gatekeeper action would have earned")
     g.add_argument("refs", nargs="+")
+    ge = sub.add_parser("gatekeeper-model-eval", help="ask the local model (Ollama) about past weeks of the latest replay")
+    ge.add_argument("--file", help="a replay file (default: the latest in lab/gatekeeper/)")
+    ge.add_argument("--n", type=int, default=60, help="how many weeks to ask about")
     sub.add_parser("snapshot")
     ls = sub.add_parser("load-snapshot"); ls.add_argument("zip")
     a = ap.parse_args(argv)
@@ -135,6 +139,13 @@ def run(a) -> dict:
         return dict(written=str(lab.make_snapshot()))
     if a.cmd == "load-snapshot":
         return dict(unpacked=lab.load_snapshot(Path(a.zip)), into=str(lab.SNAPSHOT_DIR))
+    if a.cmd == "gatekeeper-model-eval":
+        from tradebot import gatekeeper_model
+        path = Path(a.file) if a.file else gatekeeper_model.latest_replay()
+        if not path or not path.exists():
+            raise lab.LabError("No replay yet: run gatekeeper-replay first.")
+        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+        return dict(replay=str(path), **gatekeeper_model.evaluate(cfg, rows, a.n))
     data = lab.Data(cfg, a.data)
     if a.cmd == "backtest":
         return lab.backtest(cfg, a.refs, agent, data)

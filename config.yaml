@@ -143,3 +143,7 @@ lab:
 gatekeeper:
   shadow: true
   time: "08:15"
+  model:                    # phase 1: a local AI model's opinion via Ollama on your PC (shadow only)
+    enabled: false
+    url: http://localhost:11434   # e.g. http://my-pc:11434 (Tailscale name of the PC)
+    name: qwen3.5:9b

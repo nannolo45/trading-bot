@@ -40,7 +40,8 @@ It is a learning and research tool, not financial or tax advice.
 - **Gatekeeper (phase 0, shadow mode):** every weekday morning the scheduler records the
   situation for the paper strategy and what simple caution rules would decide, without
   acting on it. The lab can replay past years to build training data for a future local AI
-  gatekeeper. See [docs/GATEKEEPER.md](docs/GATEKEEPER.md) and the Lab page, Gatekeeper tab.
+  gatekeeper. Since 1.11 a local AI model on your PC (Qwen3.5 via Ollama) can add its opinion,
+  also only logged. See [docs/GATEKEEPER.md](docs/GATEKEEPER.md) and the Lab page, Gatekeeper tab.
 - **Costs:** IBKR Fixed pricing (Xetra 0.05%, min €3, max €99; US $0.005/share,
   min $1), the EUR→USD conversion fee on US trades, and 0.05% slippage.
 - **German tax:** realised gains in EUR, 30% partial exemption on equity ETFs,
@@ -267,6 +268,7 @@ docs/ROADMAP.md        plan for the next features
 docs/LAB.md            the strategy lab for AI agents: recipes, gate, MCP setup
 docs/GATEKEEPER.md     the gatekeeper: situation cards, rule baseline, shadow log, replay
 tradebot/gatekeeper.py gatekeeper phase 0 (never changes orders)
+tradebot/gatekeeper_model.py  gatekeeper phase 1: the local model's opinion via Ollama
 tradebot/blind.py      blind mode: agents see ASSET_1.. instead of instrument names
 lab.py, lab_mcp.py     strategy lab command line and MCP server
 tradebot/recipe.py     rule recipes (strategies as data)

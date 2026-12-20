@@ -85,7 +85,12 @@ def gatekeeper_shadow(cfg: dict) -> None:
     try:
         entry = gatekeeper.shadow_day(cfg)
         d = entry["deciders"]["rules"]
-        log("gatekeeper (shadow)", f"{entry['card']['date']}: rules say {d['action']}: {'; '.join(d['reasons'])}")
+        text = f"{entry['card']['date']}: rules say {d['action']}: {'; '.join(d['reasons'])}"
+        m = entry["deciders"].get("model")
+        if m:
+            text += (f"\nmodel {m['model']} says {m['action']} ({m['confidence']:.0%}): {m['reason']}" if "action" in m
+                     else f"\nmodel {m['model']}: {m['error']}")
+        log("gatekeeper (shadow)", text)
     except Exception as e:
         log("gatekeeper (shadow)", f"Error: {type(e).__name__}: {e}")
 

@@ -51,11 +51,51 @@ next 20 days: always proceed 0.322%, rules 0.322% (they never fired), classic mo
 0.323%, hindsight best 0.568%. So there is room in principle, but simple signals don't
 find it yet. A model has to show it can before it gets any say.
 
+## Phase 1 (built in 1.11): a local AI model's opinion, in shadow mode
+
+Every morning, after the rules, the scheduler sends the same card to an AI model running
+on your PC with [Ollama](https://ollama.com) and logs its answer next to the rules. It
+changes nothing. Default model: **Qwen3.5 9B** (`qwen3.5:9b`, about 6.6 GB). It fits the
+RTX 3060's 12 GB easily, and speed doesn't matter for one question a day.
+`qwen3.5:4b` is the lighter choice and the likely one to fine-tune later.
+
+- The model sees the card *blind*: ASSET_1.. instead of fund names, no date, no strategy
+  name, so it judges the numbers rather than what it remembers.
+- It must answer with JSON from a fixed list: proceed, hold_buys, flag or recheck, with
+  a confidence and a short reason. It has no way to sell, place or cancel orders. Anything
+  else is logged as an error.
+- If the PC is off or Ollama isn't running, the log says so and the rules carry on.
+- **Score it on past weeks** (Lab page, Gatekeeper tab, or `python lab.py
+  gatekeeper-model-eval --n 60`): the model is asked about weeks from the later part of a
+  lab replay, and what its choices would have earned is compared with always proceeding
+  and with the rules on the same weeks.
+
+### PC setup (once, no terminal)
+
+1. Install Ollama from https://ollama.com/download and start it.
+2. Download the model: open the Ollama app, pick `qwen3.5:9b` in the model list at the
+   bottom of the chat window and send any message ("hi"). The first message downloads it
+   (about 6.6 GB).
+3. Let the NAS reach it. Ollama only listens to the PC itself by default.
+   - If the Ollama app's **Settings** has **Expose Ollama to the network**, switch it on.
+   - Otherwise: quit Ollama (tray icon, Quit), open Windows Settings, search for
+     *environment variables*, choose *Edit environment variables for your account*,
+     add a new variable `OLLAMA_HOST` with value `0.0.0.0`, press OK, and start Ollama again.
+   - If Windows asks whether to allow Ollama through the firewall, allow it for
+     **private networks only**. Ollama has no password, so don't open it to public networks.
+4. In the app (Lab page, Gatekeeper tab, *AI model on your PC*): enter
+   `http://<your PC's Tailscale name>:11434` (or its home-network address), keep
+   `qwen3.5:9b`, switch on *Ask the model every morning*, press **Save model settings**,
+   then **Test the connection**.
+5. Press **Make today's card now** to see its first answer, and **Score the model** to see
+   how it would have done on past weeks.
+
+The PC has to be on at 08:15 for the morning answer; on days it is off the log just says
+so.
+
 ## Next phases (not built)
 
-1. An off-the-shelf small model (Qwen3.5 4B or similar, through Ollama on the PC) reads
-   the same cards in shadow mode next to the rules.
-2. Fine-tune it on replay data on the RTX 3060 (QLoRA; a 4B to 9B model fits in 12 GB).
+1. Fine-tune it on replay data on the RTX 3060 (QLoRA; a 4B to 9B model fits in 12 GB).
 3. Only if it beats the rules and the classic model on the holdout years and in months
    of shadow logs: let it hold buys or flag on its own. Anything that adds risk stays
    your decision.

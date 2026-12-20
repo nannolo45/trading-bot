@@ -2,8 +2,8 @@
 dataset. Nothing here changes an order.
 
 The plan (see the "Aurora-R1 lessons and a local AI gatekeeper" doc): a small local
-language model will one day read a daily *situation card* and choose one action from a
-short list. Before any model, this module
+language model reads a daily *situation card* and chooses one action from a short list.
+Phase 1 (tradebot/gatekeeper_model.py) asks a local model via Ollama, in shadow mode. Before any model, this module
 
 1. builds the card from prices and the pinned strategy (`situation_card`),
 2. decides with simple written rules (`rule_baseline`), the yardstick any model must beat,
@@ -231,9 +231,12 @@ def shadow_day(cfg: dict, prices: dict | None = None, spec: dict | None = None) 
         prices, _ = load_all(cfg, refresh=True)
     spec = spec or load_any(cfg["ibkr"]["strategy"])
     card = situation_card(cfg, prices, spec, account=_account_facts(cfg))
-    decision = rule_baseline(card, cfg)
+    deciders = {"rules": rule_baseline(card, cfg)}
+    from . import gatekeeper_model
+    if gatekeeper_model.settings(cfg)["enabled"]:
+        deciders["model"] = gatekeeper_model.ask(cfg, card)      # never raises; errors are logged
     entry = dict(logged=datetime.now().isoformat(timespec="seconds"), mode="shadow",
-                 deciders={"rules": decision}, card=card)
+                 deciders=deciders, card=card)
     ROOT.mkdir(parents=True, exist_ok=True)
     with open(ROOT / "decisions.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
