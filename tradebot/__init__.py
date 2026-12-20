@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.18"
+__version__ = "1.19"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.19": "Gatekeeper tab: copy the latest card with one tap or download it (or all cards) as JSON; the AI "
+            "model settings fold away; it says when the model is off.",
     "1.18": "Clearer menu: four sections (Strategies, My portfolio, Test, Bots & agents) plus Settings, with each "
             "section's pages as tabs. New: Overview of what the paper account holds, Replay to watch a strategy "
             "trade day by day on real past or simulated prices, and a plain-words 'What it does' on each strategy.",

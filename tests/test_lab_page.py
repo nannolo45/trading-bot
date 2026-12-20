@@ -44,6 +44,18 @@ def test_lab_page(tmp_path, monkeypatch):
     assert any("Parameter sweep" in m.value and "lab:dip" in m.value for m in at.markdown)   # Live tab
     assert any(b.label == "Start" for b in at.button)
     assert not any("Ride the trend" in m.value for m in at.markdown)   # only the open tab is built
+    card = dict(date="2026-12-17", strategy="sma_crossover/v001", instruments={},
+                book=dict(planned_buys=0, planned_sells=0))
+    Path("paper/gatekeeper").mkdir(parents=True)
+    Path("paper/gatekeeper/decisions.jsonl").write_text(json.dumps(dict(
+        logged="x", mode="shadow", card=card,
+        deciders={"rules": {"action": "flag", "reasons": ["trails buy-and-hold"]}})) + "\n")
+    at.session_state["lab_tab"] = "Gatekeeper"
+    at.run()
+    assert not at.exception
+    assert any("model columns stay empty" in c.value for c in at.caption)
+    assert any(c.language == "json" and "sma_crossover/v001" in c.value for c in at.code)   # copyable card
+    assert any("AI model on your PC" in e.label for e in at.expander)                       # collapsible settings
     at.session_state["lab_tab"] = "Setup"
     at.run()
     next(b for b in at.button if b.label == "Use these six funds for the lab").click().run()
