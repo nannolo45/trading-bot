@@ -12,6 +12,7 @@ import yaml
 
 from tradebot import activity, lab, lab_server, library
 from ui.common import page_header, save_config
+from ui.lab_status import badge_html, sidebar_badge  # noqa: F401  (sidebar_badge: kept for old imports)
 
 
 def _crystallized() -> list[dict]:
@@ -25,37 +26,11 @@ def _crystallized() -> list[dict]:
 
 
 _ICON = {"running": "⏳", "done": "✅", "error": "⚠️", "lost": "❔"}
-_BADGE = {"working": ("#1f8a4c", "Agent working"), "connected": ("#1f8a4c", "Agent connected"),
-          "idle": ("#9aa0ad", "No agent active"), "never": ("#9aa0ad", "No agent yet")}
-
-
-def badge_html(s: dict) -> str:
-    colour, text = _BADGE[s["state"]]
-    who = ", ".join(s["agents"]) if s["agents"] else ""
-    if s["state"] == "working" and s["running"]:
-        e = s["running"][0]
-        doing = f"{e['label']}" + (f" · {e['ref']}" if e.get("ref") else "")
-    elif s["state"] in ("working", "connected") and s["last"]:
-        doing = f"last: {s['last']['label']} · {activity.ago(s['ago'])}"
-    else:
-        doing = f"last seen {activity.ago(s['ago'])}" if s["ago"] is not None else ""
-    return (f'<span class="tb-dot" style="background:{colour}"></span><b>{text}</b>'
-            + (f" ({who})" if who else "") + (f"<br><small>{doing}</small>" if doing else ""))
 
 
 @st.fragment(run_every=5)
-def sidebar_badge() -> None:
-    """Small card in the sidebar: is an AI agent connected and what is it doing. Refreshes itself."""
-    s = activity.status()
-    if s["state"] == "never" and not lab_server.status()["running"]:
-        return
-    with st.container(border=True):
-        st.markdown("**AI lab**<br>" + badge_html(s), unsafe_allow_html=True)
-
-
-@st.fragment(run_every=3)
 def live_feed(limit: int = 40) -> None:
-    """What agents are doing, newest first. Refreshes every few seconds."""
+    """What agents are doing, newest first. Refreshes every five seconds."""
     s = activity.status()
     st.markdown(badge_html(s), unsafe_allow_html=True)
     ev = activity.events(limit)
@@ -133,6 +108,27 @@ def connection_box() -> None:
                 st.code(log)
 
 
+class _AllOpen:
+    """Stand-in for tab.open on older Streamlit versions, where every tab is drawn."""
+    def __init__(self, tab):
+        self.tab, self.open = tab, True
+
+    def __enter__(self):
+        return self.tab.__enter__()
+
+    def __exit__(self, *a):
+        return self.tab.__exit__(*a)
+
+
+def _tabs(labels: list[str]):
+    """Tabs where only the open one is built. The lab's tabs read journals, drafts and gatekeeper
+    cards; building all seven on every click made the page slow on the NAS."""
+    try:
+        return st.tabs(labels, key="lab_tab", on_change="rerun")
+    except TypeError:  # Streamlit before lazy tabs
+        return [_AllOpen(t) for t in st.tabs(labels)]
+
+
 def render(cfg: dict) -> None:
     page_header("Lab", "Where AI agents invent and test strategies. Only those that pass the gate reach the library; "
                        "only you put one on the paper account.")
@@ -153,115 +149,122 @@ def render(cfg: dict) -> None:
 
     connection_box()
 
-    tab_l, tab_c, tab_d, tab_j, tab_h, tab_g, tab_s = st.tabs(
+    tab_l, tab_c, tab_d, tab_j, tab_h, tab_g, tab_s = _tabs(
         ["Live", "Candidates", "Drafts", "Journal", "Holdout log", "Gatekeeper", "Setup"])
 
     with tab_l:
-        live_feed()
+        if tab_l.open:
+            live_feed()
 
     with tab_c:
-        if not crystal:
-            st.info("Nothing crystallized yet. Strategies appear here once they pass every gate check, "
-                    "including the locked holdout years.")
-        paper_ref = str(cfg.get("ibkr", {}).get("strategy", ""))
-        for n, spec in enumerate(crystal):
-            k = spec["crystallized"]
-            with st.container(border=True):
-                st.markdown(f"**{library.label(spec['ref'])}** · by {k.get('agent')} on {k.get('date')} · "
-                            f"data: {k.get('data')}" + (" · **on paper now**" if spec["ref"] == paper_ref else ""))
-                if k.get("headline") or spec.get("notes"):
-                    st.caption(k.get("headline") or spec["notes"])
-                brief = library.ROOT / spec["name"] / f"v{spec['version']:03d}_brief.md"
-                if brief.exists():
-                    text = brief.read_text(encoding="utf-8")
-                    with st.expander("Strategy brief: what the agent found and why", expanded=n == 0):
-                        st.markdown(text)
-                    st.download_button("Download the brief", text, file_name=brief.name, mime="text/markdown",
-                                       key=f"brief_{spec['ref']}")
-                st.dataframe(pd.DataFrame([{"check": a, "result": b} for a, b in (k.get("checks") or {}).items()]),
-                             hide_index=True, width="stretch")
-                card = library.ROOT / spec["name"] / f"v{spec['version']:03d}_report.md"
-                with st.expander("Technical report card"):
-                    st.code(yaml.safe_dump(dict(params=library.plain_params(spec["params"]), recipe=spec.get("recipe")),
-                                           sort_keys=False, allow_unicode=True), language="yaml")
-                    if card.exists():
-                        st.markdown(card.read_text(encoding="utf-8"))
-                if k.get("data") == "demo":
-                    st.warning("Crystallized on demo (random) data, only for testing the lab.")
-                elif spec["ref"] != paper_ref and library.instrument_mismatch(spec, cfg["instruments"]):
-                    st.info(library.instrument_mismatch(spec, cfg["instruments"]))
-                elif spec["ref"] != paper_ref:
-                    if st.button("Put on the paper account", key=f"paper_{spec['ref']}",
-                                 help="Sets this version as the paper bot's strategy. The paper bot's on/off switch "
-                                      "and its other settings stay as they are."):
-                        save_config({**cfg, "ibkr": {**cfg.get("ibkr", {}), "strategy": spec["ref"]}})
-                        st.success(f"The paper bot now trades {library.label(spec['ref'])}.")
-                        st.rerun()
+        if tab_c.open:
+            if not crystal:
+                st.info("Nothing crystallized yet. Strategies appear here once they pass every gate check, "
+                        "including the locked holdout years.")
+            paper_ref = str(cfg.get("ibkr", {}).get("strategy", ""))
+            for n, spec in enumerate(crystal):
+                k = spec["crystallized"]
+                with st.container(border=True):
+                    st.markdown(f"**{library.label(spec['ref'])}** · by {k.get('agent')} on {k.get('date')} · "
+                                f"data: {k.get('data')}" + (" · **on paper now**" if spec["ref"] == paper_ref else ""))
+                    if k.get("headline") or spec.get("notes"):
+                        st.caption(k.get("headline") or spec["notes"])
+                    brief = library.ROOT / spec["name"] / f"v{spec['version']:03d}_brief.md"
+                    if brief.exists():
+                        text = brief.read_text(encoding="utf-8")
+                        with st.expander("Strategy brief: what the agent found and why", expanded=n == 0):
+                            st.markdown(text)
+                        st.download_button("Download the brief", text, file_name=brief.name, mime="text/markdown",
+                                           key=f"brief_{spec['ref']}")
+                    st.dataframe(pd.DataFrame([{"check": a, "result": b} for a, b in (k.get("checks") or {}).items()]),
+                                 hide_index=True, width="stretch")
+                    card = library.ROOT / spec["name"] / f"v{spec['version']:03d}_report.md"
+                    with st.expander("Technical report card"):
+                        st.code(yaml.safe_dump(dict(params=library.plain_params(spec["params"]), recipe=spec.get("recipe")),
+                                               sort_keys=False, allow_unicode=True), language="yaml")
+                        if card.exists():
+                            st.markdown(card.read_text(encoding="utf-8"))
+                    if k.get("data") == "demo":
+                        st.warning("Crystallized on demo (random) data, only for testing the lab.")
+                    elif spec["ref"] != paper_ref and library.instrument_mismatch(spec, cfg["instruments"]):
+                        st.info(library.instrument_mismatch(spec, cfg["instruments"]))
+                    elif spec["ref"] != paper_ref:
+                        if st.button("Put on the paper account", key=f"paper_{spec['ref']}",
+                                     help="Sets this version as the paper bot's strategy. The paper bot's on/off switch "
+                                          "and its other settings stay as they are."):
+                            save_config({**cfg, "ibkr": {**cfg.get("ibkr", {}), "strategy": spec["ref"]}})
+                            st.success(f"The paper bot now trades {library.label(spec['ref'])}.")
+                            st.rerun()
 
     with tab_d:
-        listing = lab.list_all()["drafts"]
-        if not listing:
-            st.info("No drafts yet. Agents create them with `python lab.py draft` or the MCP tool draft_strategy.")
-        else:
-            df = pd.DataFrame(listing)
-            df["params"] = df["params"].astype(str)
-            st.dataframe(df.iloc[::-1], hide_index=True, width="stretch")
-            ref = st.selectbox("Show a draft", [r["ref"] for r in listing][::-1])
-            spec = lab.load(ref)
-            st.code(yaml.safe_dump({k: v for k, v in spec.items() if k not in ("ref",)} | {"params": library.plain_params(spec["params"])},
-                                   sort_keys=False, allow_unicode=True), language="yaml")
+        if tab_d.open:
+            listing = lab.list_all()["drafts"]
+            if not listing:
+                st.info("No drafts yet. Agents create them with `python lab.py draft` or the MCP tool draft_strategy.")
+            else:
+                df = pd.DataFrame(listing)
+                df["params"] = df["params"].astype(str)
+                st.dataframe(df.iloc[::-1], hide_index=True, width="stretch")
+                ref = st.selectbox("Show a draft", [r["ref"] for r in listing][::-1])
+                spec = lab.load(ref)
+                st.code(yaml.safe_dump({k: v for k, v in spec.items() if k not in ("ref",)} | {"params": library.plain_params(spec["params"])},
+                                       sort_keys=False, allow_unicode=True), language="yaml")
 
     with tab_j:
-        entries = lab.read_journal(200)
-        if not entries:
-            st.info("No journal entries yet.")
-        for e in reversed(entries):
-            st.markdown(f"**{e['date']}** · {e['agent']}" + (f" · `{e['ref']}`" if e.get("ref") else ""))
-            st.write(e["text"])
+        if tab_j.open:
+            entries = lab.read_journal(200)
+            if not entries:
+                st.info("No journal entries yet.")
+            for e in reversed(entries):
+                st.markdown(f"**{e['date']}** · {e['agent']}" + (f" · `{e['ref']}`" if e.get("ref") else ""))
+                st.write(e["text"])
 
     with tab_h:
-        if hold.empty:
-            st.info("The locked holdout hasn't been used yet.")
-        else:
-            st.dataframe(hold.iloc[::-1], hide_index=True, width="stretch")
+        if tab_h.open:
+            if hold.empty:
+                st.info("The locked holdout hasn't been used yet.")
+            else:
+                st.dataframe(hold.iloc[::-1], hide_index=True, width="stretch")
 
     with tab_g:
-        gatekeeper_tab(cfg)
+        if tab_g.open:
+            gatekeeper_tab(cfg)
 
     with tab_s:
-        st.caption(f"Agents see instruments as ASSET_1, ASSET_2, ... (blind mode: {'on' if st_['blind_agents'] else 'off'}). "
-                   f"{st_['embargo_months']} months between the research years and the locked holdout are left unused.")
-        lab_list = (cfg.get("lab") or {}).get("instruments")
-        st.markdown("**Instruments the lab tests on**")
-        if lab_list:
-            st.dataframe(pd.DataFrame([{"name": i["name"], "ticker": i["yahoo"], "kind": i["kind"]} for i in lab_list]),
-                         hide_index=True, width="stretch")
-            st.caption("Separate from the paper bot's list (Settings page).")
-        else:
-            st.caption("The lab uses the paper bot's list. A separate research list keeps the paper bot unchanged.")
-            st.dataframe(pd.DataFrame([{"name": i["name"], "ticker": i["yahoo"], "kind": i["kind"]}
-                                       for i in lab.SUGGESTED_INSTRUMENTS]), hide_index=True, width="stretch")
-            if st.button("Use these six funds for the lab"):
-                save_config({**cfg, "lab": {**(cfg.get("lab") or {}), "instruments": lab.SUGGESTED_INSTRUMENTS}})
-                st.success("Saved. The lab now tests on these funds.")
-                st.rerun()
-        st.markdown(
-            "**Rules** (config.yaml, `lab:`): the last "
-            f"{st_['holdout_years']} years are locked; {st_['daily_backtest_budget']} backtests per agent per day; "
-            "see docs/LAB.md for the gate.")
-        st.markdown("**Real data for cloud agents.** Claude's cloud sandbox can't download from Yahoo. "
-                    "Download this snapshot of the app's price cache and upload it to the project, "
-                    "and agents there can test on the same prices.")
-        cache = sorted(Path("data_cache").glob("*.csv"))
-        if not cache:
-            st.caption("The price cache is empty: run a backtest on real data first.")
-        elif st.button("Make data snapshot"):
-            path = lab.make_snapshot()
-            st.session_state["lab_snapshot"] = str(path)
-        snap = st.session_state.get("lab_snapshot")
-        if snap and Path(snap).exists():
-            st.download_button("Download lab_data_snapshot.zip", Path(snap).read_bytes(),
-                               file_name="lab_data_snapshot.zip", mime="application/zip")
+        if tab_s.open:
+            st.caption(f"Agents see instruments as ASSET_1, ASSET_2, ... (blind mode: {'on' if st_['blind_agents'] else 'off'}). "
+                       f"{st_['embargo_months']} months between the research years and the locked holdout are left unused.")
+            lab_list = (cfg.get("lab") or {}).get("instruments")
+            st.markdown("**Instruments the lab tests on**")
+            if lab_list:
+                st.dataframe(pd.DataFrame([{"name": i["name"], "ticker": i["yahoo"], "kind": i["kind"]} for i in lab_list]),
+                             hide_index=True, width="stretch")
+                st.caption("Separate from the paper bot's list (Settings page).")
+            else:
+                st.caption("The lab uses the paper bot's list. A separate research list keeps the paper bot unchanged.")
+                st.dataframe(pd.DataFrame([{"name": i["name"], "ticker": i["yahoo"], "kind": i["kind"]}
+                                           for i in lab.SUGGESTED_INSTRUMENTS]), hide_index=True, width="stretch")
+                if st.button("Use these six funds for the lab"):
+                    save_config({**cfg, "lab": {**(cfg.get("lab") or {}), "instruments": lab.SUGGESTED_INSTRUMENTS}})
+                    st.success("Saved. The lab now tests on these funds.")
+                    st.rerun()
+            st.markdown(
+                "**Rules** (config.yaml, `lab:`): the last "
+                f"{st_['holdout_years']} years are locked; {st_['daily_backtest_budget']} backtests per agent per day; "
+                "see docs/LAB.md for the gate.")
+            st.markdown("**Real data for cloud agents.** Claude's cloud sandbox can't download from Yahoo. "
+                        "Download this snapshot of the app's price cache and upload it to the project, "
+                        "and agents there can test on the same prices.")
+            cache = sorted(Path("data_cache").glob("*.csv"))
+            if not cache:
+                st.caption("The price cache is empty: run a backtest on real data first.")
+            elif st.button("Make data snapshot"):
+                path = lab.make_snapshot()
+                st.session_state["lab_snapshot"] = str(path)
+            snap = st.session_state.get("lab_snapshot")
+            if snap and Path(snap).exists():
+                st.download_button("Download lab_data_snapshot.zip", Path(snap).read_bytes(),
+                                   file_name="lab_data_snapshot.zip", mime="application/zip")
 
 
 def gatekeeper_tab(cfg: dict) -> None:
