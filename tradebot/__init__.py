@@ -2,9 +2,10 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.14"
+__version__ = "1.15"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.15": "Gatekeeper: the AI model on your PC can run in LM Studio as well as Ollama.",
     "1.14": "Faster pages: strategy and settings files are read once and remembered, only the open page and "
             "the open Lab tab are built, the first page after a restart no longer waits for the lab's AI "
             "connection, and Paper vs backtest no longer reruns its backtest on every click.",

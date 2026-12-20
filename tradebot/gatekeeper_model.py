@@ -1,9 +1,11 @@
 """The gatekeeper, phase 1: a local AI model gives its opinion on each situation card, in
 shadow mode. It is logged next to the rules and never acted on.
 
-The model runs on your PC with Ollama (https://ollama.com), reached from the NAS over
-your home network or Tailscale. Default: Qwen3.5 9B (`qwen3.5:9b`, about 6.6 GB, fits the
-RTX 3060's 12 GB with room to spare; `qwen3.5:4b` is the lighter choice). It answers with
+The model runs on your PC with LM Studio (https://lmstudio.ai, its OpenAI-compatible
+server, port 1234) or Ollama (https://ollama.com, port 11434), reached from the NAS over
+your home network or Tailscale. Default: Qwen3.5 9B (LM Studio `qwen/qwen3.5-9b`, Ollama
+`qwen3.5:9b`; about 6.6 GB, fits the RTX 3060's 12 GB with room to spare; the 4B is the
+lighter choice). It answers with
 one action from a fixed list, a confidence and a short reason, as JSON checked against a
 schema. If the PC is off, the model is missing or the answer is invalid, the error is
 logged and nothing else happens.
@@ -29,8 +31,10 @@ from . import gatekeeper
 
 DEFAULTS = dict(
     enabled=False,                       # ask the model every morning (shadow only)
-    url="http://localhost:11434",        # Ollama on your PC, e.g. http://my-pc:11434 (Tailscale name)
-    name="qwen3.5:9b",
+    provider="auto",                     # lmstudio, ollama, or auto (port 1234 or /v1 = LM Studio)
+    url="http://localhost:11434",        # e.g. http://my-pc:1234 (LM Studio) or http://my-pc:11434 (Ollama)
+    name="qwen3.5:9b",                   # LM Studio: qwen/qwen3.5-9b
+    api_key="",                          # only if you switched on authentication in LM Studio
     timeout_s=180,                       # the first call loads the model into the GPU, which takes a while
     think=False,                         # Qwen's step-by-step "thinking": slower, rarely needed here
 )
@@ -70,7 +74,35 @@ SCHEMA = {
 
 
 def settings(cfg: dict) -> dict:
-    return {**DEFAULTS, **(((cfg.get("gatekeeper") or {}).get("model")) or {})}
+    s = {**DEFAULTS, **(((cfg.get("gatekeeper") or {}).get("model")) or {})}
+    s["provider"] = provider(s)
+    return s
+
+
+def provider(s: dict) -> str:
+    """lmstudio (OpenAI-compatible /v1 API) or ollama."""
+    p = str(s.get("provider") or "auto").lower()
+    if p in ("lmstudio", "openai"):
+        return "lmstudio"
+    if p == "ollama":
+        return "ollama"
+    url = str(s.get("url", "")).rstrip("/")
+    return "lmstudio" if url.endswith(":1234") or url.endswith("/v1") else "ollama"
+
+
+def _base(s: dict) -> str:
+    url = s["url"].rstrip("/")
+    return url[:-3] if url.endswith("/v1") else url
+
+
+def _json_in(text: str) -> dict:
+    """The JSON object in a reply, ignoring any <think>...</think> text around it."""
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("no JSON object in the answer")
+    return json.loads(text[start:end + 1])
 
 
 def blind_card(card: dict) -> dict:
@@ -80,8 +112,15 @@ def blind_card(card: dict) -> dict:
     return {"instruments": insts, "book": card["book"], **({"account": card["account"]} if card.get("account") else {})}
 
 
-def _post(url: str, body: dict, timeout: float) -> dict:
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+def _headers(api_key: str = "") -> dict:
+    h = {"Content-Type": "application/json"}
+    if api_key:
+        h["Authorization"] = f"Bearer {api_key}"
+    return h
+
+
+def _post(url: str, body: dict, timeout: float, api_key: str = "") -> dict:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=_headers(api_key))
     with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310  the address is the owner's own setting
         return json.loads(r.read().decode())
 
@@ -91,14 +130,23 @@ def ask(cfg: dict, card: dict, post=_post) -> dict:
     {error, model}. Never raises."""
     s = settings(cfg)
     started = time.time()
-    body = dict(model=s["name"], stream=False, think=bool(s["think"]), format=SCHEMA,
-                options=dict(temperature=0, seed=42),
-                messages=[dict(role="system", content=SYSTEM),
-                          dict(role="user", content=json.dumps(blind_card(card), ensure_ascii=False))])
+    messages = [dict(role="system", content=SYSTEM),
+                dict(role="user", content=json.dumps(blind_card(card), ensure_ascii=False))]
+    who = "LM Studio" if s["provider"] == "lmstudio" else "Ollama"
     try:
-        out = post(s["url"].rstrip("/") + "/api/chat", body, float(s["timeout_s"]))
-        text = (out.get("message") or {}).get("content", "")
-        ans = json.loads(text)
+        if s["provider"] == "lmstudio":
+            body = dict(model=s["name"], messages=messages, temperature=0, seed=42, stream=False,
+                        response_format=dict(type="json_schema", json_schema=dict(
+                            name="gatekeeper_decision", strict=True,
+                            schema={**SCHEMA, "additionalProperties": False})))
+            out = post(_base(s) + "/v1/chat/completions", body, float(s["timeout_s"]), s["api_key"])
+            text = ((out.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+        else:
+            body = dict(model=s["name"], stream=False, think=bool(s["think"]), format=SCHEMA,
+                        options=dict(temperature=0, seed=42), messages=messages)
+            out = post(_base(s) + "/api/chat", body, float(s["timeout_s"]), s["api_key"])
+            text = (out.get("message") or {}).get("content", "")
+        ans = _json_in(text)
         action = str(ans.get("action", "")).strip()
         if action not in ACTIONS:
             return dict(error=f"answer outside the allowed actions: {action!r}", model=s["name"])
@@ -108,28 +156,44 @@ def ask(cfg: dict, card: dict, post=_post) -> dict:
                     seconds=round(time.time() - started, 1))
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:200]
-        hint = " (is the model downloaded in Ollama?)" if e.code == 404 else ""
-        return dict(error=f"Ollama answered {e.code}{hint}: {detail}", model=s["name"])
+        hint = f" (is {s['name']} downloaded in {who}?)" if e.code in (400, 404) else ""
+        return dict(error=f"{who} answered {e.code}{hint}: {detail}", model=s["name"])
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        return dict(error=f"can't reach Ollama at {s['url']} ({getattr(e, 'reason', e)}). Is the PC on, "
-                          "Ollama running and reachable from the network (docs/GATEKEEPER.md)?", model=s["name"])
+        return dict(error=f"can't reach {who} at {s['url']} ({getattr(e, 'reason', e)}). Is the PC on, "
+                          f"{who} running and reachable from the network (docs/GATEKEEPER.md)?", model=s["name"])
     except (ValueError, TypeError, AttributeError) as e:
         return dict(error=f"unreadable answer: {e}", model=s["name"])
 
 
+def _get(url: str, api_key: str = "") -> dict:
+    req = urllib.request.Request(url, headers=_headers(api_key))
+    with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310  the owner's own address
+        return json.loads(r.read().decode())
+
+
 def check(cfg: dict, get=None) -> dict:
-    """Is Ollama reachable, and is the model downloaded? {ok, message, models}."""
+    """Is the model server reachable, and does it have the model? {ok, message, models}."""
     s = settings(cfg)
+    lm = s["provider"] == "lmstudio"
+    who = "LM Studio" if lm else "Ollama"
+    url = _base(s) + ("/v1/models" if lm else "/api/tags")
     try:
-        if get is None:
-            with urllib.request.urlopen(s["url"].rstrip("/") + "/api/tags", timeout=10) as r:  # noqa: S310
-                tags = json.loads(r.read().decode())
-        else:
-            tags = get(s["url"].rstrip("/") + "/api/tags")
+        listing = get(url) if get else _get(url, s["api_key"])
+    except urllib.error.HTTPError as e:
+        why = " Authentication is on in LM Studio: copy its API token into the settings." if e.code == 401 else ""
+        return dict(ok=False, models=[], message=f"{who} answered {e.code}.{why}")
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
-        return dict(ok=False, models=[], message=f"Can't reach Ollama at {s['url']} ({getattr(e, 'reason', e)}). "
-                    "Check that the PC is on, Ollama is running and reachable from the network (see docs/GATEKEEPER.md, PC setup).")
-    names = [m.get("name", "") for m in tags.get("models", [])]
+        return dict(ok=False, models=[], message=f"Can't reach {who} at {s['url']} ({getattr(e, 'reason', e)}). "
+                    f"Check that the PC is on, {who} is running and reachable from the network (see docs/GATEKEEPER.md, PC setup).")
+    if lm:
+        names = [m.get("id", "") for m in listing.get("data", [])]
+        if s["name"] not in names:
+            return dict(ok=False, models=names, message=f"LM Studio is reachable, but it doesn't offer {s['name']}. "
+                        f"It offers: {', '.join(names) or 'nothing'}. Download {s['name']} in LM Studio (Discover), "
+                        "and switch on Just-in-Time model loading in the Developer tab's server settings "
+                        "(or load the model there), or copy one of the names above into the Model field.")
+        return dict(ok=True, models=names, message=f"Connected: LM Studio at {s['url']} offers {s['name']}.")
+    names = [m.get("name", "") for m in listing.get("models", [])]
     want = s["name"] if ":" in s["name"] else s["name"] + ":latest"
     if want not in names:
         return dict(ok=False, models=names, message=f"Ollama is reachable, but {s['name']} isn't downloaded yet. "
