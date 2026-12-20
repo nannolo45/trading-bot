@@ -797,7 +797,7 @@ def crystallize(cfg: dict, ref: str, agent: str, name: str | None = None, notes:
     journal(agent, f"Crystallized {spec['ref']} as {new_ref}.", spec["ref"])
     return dict(result, passed=True, crystallized=True, library_ref=new_ref,
                 brief=str(folder / f"v{v:03d}_brief.md"),
-                next_step="Tom can now put it on the paper account from the app (Paper trading page).")
+                next_step="Tom can now put it on the paper account from the app (Bots & agents > Paper bot, or the AI lab tab).")
 
 
 def report_card(new_ref: str, spec: dict, result: dict) -> str:

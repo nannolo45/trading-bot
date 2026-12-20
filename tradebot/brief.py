@@ -116,7 +116,7 @@ def describe_rules(spec: dict) -> list[str]:
     r = spec.get("recipe")
     if not r:
         return [f"Built-in strategy `{spec['base']}` with settings " +
-                ", ".join(f"{k} = {v}" for k, v in params.items()) + " (see the Guide page)."]
+                ", ".join(f"{k} = {v}" for k, v in params.items()) + " (see Strategies > Guide in the app)."]
     out = []
     if r.get("when"):
         how, rules = _rules(r["when"])

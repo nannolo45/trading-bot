@@ -17,7 +17,13 @@ def _app(tmp_path, monkeypatch):
 
 
 def goto(at, page):
-    return at.sidebar.radio(key="nav").set_value(page).run()
+    """Open a page (module name in ui/): its section in the sidebar, then its tab."""
+    from ui import nav
+    section = nav.section_of(page)
+    at.sidebar.radio(key="section").set_value(section).run()
+    if len(nav.sections()[section][2]) > 1:
+        at.radio(key=f"sub_{section}").set_value(page).run()
+    return at
 
 
 def ok(at):

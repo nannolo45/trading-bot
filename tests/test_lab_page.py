@@ -7,6 +7,8 @@ import yaml
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
+from test_app import goto  # noqa: E402
+
 
 def test_lab_page(tmp_path, monkeypatch):
     shutil.copy("app.py", tmp_path / "app.py")
@@ -35,7 +37,7 @@ def test_lab_page(tmp_path, monkeypatch):
     at = AppTest.from_file(str(tmp_path / "app.py"), default_timeout=120).run()
     import tradebot
     assert any(f"Version {tradebot.__version__}" in c.value for c in at.sidebar.caption)
-    at.sidebar.radio(key="nav").set_value("lab").run()
+    goto(at, "lab")
     assert not at.exception
     assert any("AI connection" in m.value for m in at.markdown)
     assert any("Agent working" in m.value and "Parameter sweep" in m.value for m in at.sidebar.markdown)
@@ -53,11 +55,11 @@ def test_lab_page(tmp_path, monkeypatch):
     next(b for b in at.button if b.label == "Put on the paper account").click().run()
     assert not at.exception
     assert yaml.safe_load(Path("config.yaml").read_text())["ibkr"]["strategy"] == "trend_ai/v001"
-    at.sidebar.radio(key="nav").set_value("strategies").run()
+    goto(at, "strategies")
     assert not at.exception
     at.selectbox[0].set_value("trend_ai").run()          # a recipe on the Strategies page
     assert not at.exception
     assert any(n.label == "fast" for n in at.number_input)
-    at.sidebar.radio(key="nav").set_value("validate").run()
+    goto(at, "validate")
     at.selectbox(key="val_name").set_value("trend_ai").run()
     assert not at.exception
