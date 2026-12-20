@@ -219,7 +219,10 @@ def plan_orders(spec: dict, costs: dict, venues: list[str], want, score, vol, sh
         elif over_limit and value[i] > target[i] and value[i] - target[i] >= px_eur[i]:
             orders[i] = int(target[i] // px_eur[i]) - int(shares[i])
         elif (spec.get("risk") or {}).get("hard_position_cap") and \
-                value[i] > equity * spec["limits"]["max_position_pct"] / 100 + px_eur[i]:
+                shares[i] > int(equity * spec["limits"]["max_position_pct"] / 100 // px_eur[i]):
+            # hard cap: trim as soon as the position holds more whole shares than fit
+            # under the cap (it used to wait until it was a full share over, which let
+            # an expensive share sit a couple of points above the limit)
             orders[i] = int(target[i] // px_eur[i]) - int(shares[i])
         elif value[i] > target[i] * (1 + band) and value[i] - target[i] >= min_trade:
             keep = int(target[i] // px_eur[i])
