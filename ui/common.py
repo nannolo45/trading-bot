@@ -52,13 +52,23 @@ CSS = """
 .block-container {max-width: 1200px; padding-top: 2.2rem; padding-bottom: 3rem;}
 h1 {font-size: 2.1rem !important; padding-bottom: 0.1rem !important;}
 /* Sidebar page list: radio buttons drawn as a menu */
-section[data-testid="stSidebar"] div[role="radiogroup"] {gap: 2px;}
+section[data-testid="stSidebar"] div[role="radiogroup"] {gap: 2px; width: 100%;}
 section[data-testid="stSidebar"] div[role="radiogroup"] label {
   padding: 8px 12px; border-radius: 8px; width: 100%; margin: 0; min-height: 40px; align-items: center;}
 section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {background: rgba(128,132,149,0.14);}
 section[data-testid="stSidebar"] div[role="radiogroup"] [data-testid="stRadioOption"][data-selected="true"] {background: rgba(255,75,75,0.12); font-weight: 600;}
 section[data-testid="stSidebar"] div[role="radiogroup"] [data-testid="stRadioOption"][data-selected="true"] p {color: #ff4b4b;}
 section[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:not([data-testid="stMarkdownContainer"]) {display: none;}
+/* Tabs of the open section (top of the page): the same radio buttons drawn as tabs */
+.st-key-subnav {border-bottom: 1px solid rgba(128,132,149,0.30); margin-bottom: 0.4rem;}
+.st-key-subnav div[role="radiogroup"] {gap: 4px; flex-wrap: wrap;}
+.st-key-subnav div[role="radiogroup"] label {padding: 6px 14px 8px; margin: 0 0 -1px 0; border-bottom: 3px solid transparent;
+  border-radius: 6px 6px 0 0;}
+.st-key-subnav div[role="radiogroup"] label:hover {background: rgba(128,132,149,0.12);}
+.st-key-subnav [data-testid="stRadioOption"][data-selected="true"] {border-bottom-color: #ff4b4b; font-weight: 600;}
+.st-key-subnav [data-testid="stRadioOption"][data-selected="true"] p {color: #ff4b4b;}
+.st-key-subnav [data-testid="stRadioOption"] > div > div:not([data-testid="stMarkdownContainer"]) {display: none;}
+section[data-testid="stSidebar"] div[role="radiogroup"] label p {font-size: 1.02rem;}
 .tb-chip {display: inline-block; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 6px;
   border: 1px solid rgba(128,132,149,0.45); font-family: "Source Code Pro", monospace; font-size: 0.85rem; white-space: nowrap;}
 .tb-chip.on {border-color: #ff4b4b; color: #ff4b4b; background: rgba(255,75,75,0.10);}
@@ -90,9 +100,27 @@ def check_password() -> bool:
 
 # ------------------------------------------------------------------ layout --
 def page_header(title: str, subtitle: str = "") -> None:
-    st.title(title)
+    """The shell already shows the section's name and this page's tab, so a page only adds a
+    one-line explanation. `title` is kept for the pages' readability (and older pages)."""
     if subtitle:
         st.caption(subtitle)
+
+
+def _go(page: str, state: dict | None = None) -> None:
+    from ui import nav
+    st.session_state.update(state or {})
+    section = nav.section_of(page)
+    if section:
+        st.session_state["section"] = section
+        st.session_state[f"sub_{section}"] = page
+
+
+def go_button(where, label: str, page: str, state: dict | None = None, **kw) -> bool:
+    """A button that opens another page (by its module name in ui/), e.g. go_button(st, "Backtest it", "backtest").
+    `where` is st or a column; `state` is put into st.session_state first (e.g. which run to open).
+    Runs as a callback, so the menu can still change in this run."""
+    return where.button(label, key=kw.pop("key", f"go_{page}_{label}"), width="stretch", on_click=_go,
+                        args=(page, state), **kw)
 
 
 def chips(items: list[tuple[str, str]]) -> None:

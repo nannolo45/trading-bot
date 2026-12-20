@@ -3,19 +3,69 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 import yaml
 
 from tradebot import library
-from ui.common import chips, guide_section, page_header, param_inputs, run_backtest, show_run, version_table
+from ui.common import (chips, go_button, guide_section, page_header, param_inputs, run_backtest, show_run,
+                       version_table)
+
+
+def _split_guide(text: str) -> tuple[str, str]:
+    """A guide section's short part (idea and rules) and the rest (settings, when it works, things to try)."""
+    body = text.split("\n", 1)[1] if "\n" in text else text
+    cut = body.find("**Settings.**")
+    return (body[:cut], body[cut:]) if cut > 0 else (body, "")
+
+
+def explain(spec: dict) -> None:
+    """What the strategy does, in plain words, before any numbers."""
+    name, v = spec["ref"].split("/")
+    brief = library.ROOT / name / f"{v}_brief.md"
+    with st.container(border=True):
+        st.markdown("**What it does**")
+        if brief.exists():
+            text = brief.read_text(encoding="utf-8")
+            st.markdown(text.split("\n## ", 2)[1].split("\n", 1)[-1] if text.count("\n## ") >= 1 else text)
+            with st.expander("The whole brief from the AI lab"):
+                st.markdown(text)
+            return
+        short, rest = _split_guide(guide_section(spec["base"]))
+        st.markdown(short.strip() or "No explanation for this strategy yet. See Strategies > Guide.")
+        if rest.strip():
+            with st.expander("Settings explained, when it works, things to try"):
+                st.markdown(rest)
+
+
+def overview(cfg: dict) -> None:
+    """All strategies at a glance: what each is, how many versions, which one the paper bot trades."""
+    paper_ref = str(cfg.get("ibkr", {}).get("strategy", ""))
+    rows = []
+    for n in library.names():
+        vs = library.versions(n)
+        latest = library.load(f"{n}/v{vs[-1]:03d}")
+        title = guide_section(latest["base"]).split("\n", 1)[0].lstrip("# ").split(" (`")[0]
+        if latest.get("crystallized"):
+            title = "From the AI lab" + (f": {latest['notes']}" if latest.get("notes") else "")
+        res = library.results(n)
+        rows.append({"strategy": n, "what it is": title or latest["base"], "versions": len(vs),
+                     "paper bot": paper_ref.split("/")[0] == n and "yes" or "",
+                     "latest result €": res["final_after_tax_eur"].iloc[-1] if not res.empty and
+                     "final_after_tax_eur" in res else None})
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+        "latest result €": st.column_config.NumberColumn(format="€%,.0f", help="After tax, latest backtest")})
 
 
 def render(cfg: dict) -> None:
-    page_header("Strategies", "Each tweak is saved as a new version in strategies/<name>/. Old versions are never overwritten.")
+    page_header("Library", "Pick a strategy to see what it does, tweak its settings and save the tweak as a new "
+                "version. Old versions are never overwritten.")
     names = library.names()
     if not names:
         st.error("No strategies found in the strategies/ folder.")
         return
+    with st.expander(f"All {len(names)} strategies at a glance"):
+        overview(cfg)
     c1, c2 = st.columns([3, 1])
     name = c1.selectbox("Strategy", names)
     vs = library.versions(name)
@@ -24,6 +74,7 @@ def render(cfg: dict) -> None:
     st.caption(f"Base: `{spec['base']}` · created {spec.get('created', '?')}"
                + (f" · tweaked from {library.label(spec['parent'])}" if spec.get("parent") else "")
                + (f" · {spec['notes']}" if spec.get("notes") else ""))
+    explain(spec)
     if spec.get("recipe"):
         with st.expander("Rules of this recipe" + (" · crystallized by the AI lab" if spec.get("crystallized") else "")):
             st.code(yaml.safe_dump(spec["recipe"], sort_keys=False, allow_unicode=True), language="yaml")
@@ -45,6 +96,9 @@ def render(cfg: dict) -> None:
                 st.rerun()
             demo_try = st.toggle("Demo data", value=False, key=f"{key}_demo")
             try_it = st.button("Try it now (backtest without saving)", width="stretch")
+        c1, c2 = st.columns(2)
+        go_button(c1, "Replay day by day", "replay", help="Watch it trade one day at a time (Test > Replay)")
+        go_button(c2, "Check robustness", "validate", help="Is it luck? (Test > Robustness)")
         with st.expander("Save as a new strategy (own folder)"):
             new_name = st.text_input("New strategy name", placeholder=f"{name}_fast", key=f"{key}_newname")
             if st.button("Create strategy"):
@@ -64,12 +118,10 @@ def render(cfg: dict) -> None:
             "after tax €": st.column_config.NumberColumn(format="€%,.0f"),
             "buy & hold €": st.column_config.NumberColumn(format="€%,.0f")})
         if "after tax €" not in table.columns:
-            st.caption("No backtests of this strategy yet. Try it, or run it on the Backtest page.")
-        with st.expander("How this strategy works"):
-            st.markdown(guide_section(spec["base"]) or "No guide section for this base yet.")
+            st.caption("No backtests of this strategy yet. Try it, or run it in Test > Backtest.")
         val = library.validations(name)
         if not val.empty:
-            with st.expander("Out-of-sample checks (Robustness page)"):
+            with st.expander("Out-of-sample checks (Test > Robustness)"):
                 st.dataframe(val.iloc[::-1], hide_index=True, width="stretch")
 
     items = [(f"v{x:03d}" + (" · paper" if f"{name}/v{x:03d}" == paper_ref else ""), "on" if x == v else "")

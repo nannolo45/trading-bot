@@ -27,7 +27,7 @@ It is a learning and research tool, not financial or tax advice.
 - **Risk limits:** stop-losses (fixed, trailing or ATR), a hard position cap and a
   drawdown / daily-loss kill switch, tested in backtests and enforced by the paper
   bot. Stops are real GTC stop orders at IBKR.
-- **Out-of-sample checks** (Robustness page): train/test split, parameter sweeps with a
+- **Out-of-sample checks** (Test > Robustness): train/test split, parameter sweeps with a
   robustness heatmap, and walk-forward analysis, all after costs and tax and logged
   per version in `strategies/<name>/validation.csv`.
 - **Strategy lab for AI agents:** Claude or other AI agents (and you) write new
@@ -35,7 +35,7 @@ It is a learning and research tool, not financial or tax advice.
   that pass a strict gate (locked holdout years, deflated Sharpe, walk-forward,
   robustness) into the library, each with an easy-to-read brief on what it does,
   why it should work and what inspired it. Use it from the command line (`lab.py`), as MCP
-  tools (`lab_mcp.py`, started with one button on the app's Lab page) or on the Lab page itself.
+  tools (`lab_mcp.py`, started with one button on the app's AI lab page) or on the AI lab page itself (Bots & agents > AI lab).
   The lab never changes what the paper account trades. See [docs/LAB.md](docs/LAB.md).
 - **Gatekeeper (phase 0, shadow mode):** every weekday morning the scheduler records the
   situation for the paper strategy and what simple caution rules would decide, without
@@ -61,7 +61,16 @@ It is a learning and research tool, not financial or tax advice.
   year, by line of Anlage KAP and KAP-INV, from an IBKR Flex Query (or a backtest).
 - **Web app:** `app.py` (Streamlit) to run backtests, tweak strategies and
   settings, browse past runs and control paper trading from a PC or phone browser.
-  It has a sidebar menu, and each page is a module in `ui/`. It runs on one
+  The sidebar has four sections plus Settings, and each section's pages are tabs:
+  - **Strategies**: Library (what each strategy does, tweak and save versions),
+    Combine into a portfolio, Compare versions, Guide.
+  - **My portfolio**: Overview (what the paper account holds now), Paper vs backtest,
+    Tax export.
+  - **Test**: Backtest, Replay day by day (watch a run unfold on real past or
+    simulated prices), Robustness, History.
+  - **Bots & agents**: Paper bot, Safety limits, Alerts, AI lab.
+
+  Each page is a module in `ui/`; the menu is in `ui/nav.py`. It runs on one
   machine (your UGREEN NAS), so every device sees the same data.
 
 ## Run it on the UGREEN NAS (recommended)
@@ -99,7 +108,7 @@ the NAS. Include it in your NAS backups.
 1. Put the paper username and password in `.env` (`TWS_USERID`, `TWS_PASSWORD`).
 2. Start with the paper profile: `docker compose --profile paper up -d`
    (in the Docker app, edit the project and add the `paper` profile).
-3. In the web app's **Paper trading** page, switch it on, pick the strategy and press
+3. In the web app's **Bots & agents > Paper bot** page, switch it on, pick the strategy and press
    *Preview today's orders*.
 4. The scheduler runs every weekday at the time you set (08:30 by default). It only
    logs a preview until you switch on *Send orders automatically*. Everything is
@@ -173,7 +182,7 @@ drawdown, round trips, fees, tax, value after tax) and writes to `reports/`:
 Change instruments, dates, fees and your tax details (church tax, how much of the
 €1,000 allowance is free) in the web app's Settings page, or in `config.yaml`.
 
-**Strategies and versions.** In the app's Strategies page, pick a strategy and
+**Strategies and versions.** In the app's Strategies > Library page, pick a strategy and
 version, change its settings, and *Try it now* (backtest without saving) or *Save
 as new version*. *Save as a new strategy* starts a new folder. From the command line:
 

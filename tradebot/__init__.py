@@ -2,9 +2,12 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.17"
+__version__ = "1.18"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.18": "Clearer menu: four sections (Strategies, My portfolio, Test, Bots & agents) plus Settings, with each "
+            "section's pages as tabs. New: Overview of what the paper account holds, Replay to watch a strategy "
+            "trade day by day on real past or simulated prices, and a plain-words 'What it does' on each strategy.",
     "1.17": "A page that stays blank now reloads itself after 20 seconds (at most three times in a row). "
             "Coming back to the app on the phone within 10 minutes keeps where you were. Streamlit is "
             "pinned to a tested version instead of whatever is newest on the night of the build.",

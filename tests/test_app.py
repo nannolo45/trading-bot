@@ -18,14 +18,21 @@ def _app(tmp_path, monkeypatch, timeout=300):
 
 
 def goto(at, page):
-    """Open a page from the sidebar menu (page = module name in ui/)."""
-    return at.sidebar.radio(key="nav").set_value(page).run()
+    """Open a page (module name in ui/): its section in the sidebar, then its tab."""
+    from ui import nav
+    section = nav.section_of(page)
+    at.sidebar.radio(key="section").set_value(section).run()
+    if len(nav.sections()[section][2]) > 1:
+        at.radio(key=f"sub_{section}").set_value(page).run()
+    return at
 
 
 def test_app_runs_demo_backtest(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch, 120)
     assert not at.exception
-    at.toggle[0].set_value(True).run()                       # demo data
+    assert at.sidebar.radio(key="section").value == "strategies"     # opens on the strategy library
+    goto(at, "backtest")
+    next(t for t in at.toggle if t.key == "demo_main").set_value(True).run()   # demo data
     next(b for b in at.button if b.label == "Run backtest").click().run()
     assert not at.exception
     assert any((tmp_path / "runs").iterdir())
@@ -78,7 +85,11 @@ def test_validate_tab(tmp_path, monkeypatch, check, button):
 
 def test_every_page_renders(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch, 120)
-    for page in at.sidebar.radio(key="nav").options:
+    from ui import nav
+    old = {"backtest", "strategies", "compare", "validate", "lab", "portfolio", "paper", "paper_tracking", "risk",
+           "alerts", "tax_export", "history", "guide", "settings"}
+    assert old | {"holdings", "replay"} <= set(nav.all_pages())   # nothing removed, Overview and Replay added
+    for page in nav.all_pages():
         goto(at, page)
         assert not at.exception, (page, at.exception)
         assert not at.error, (page, [e.value for e in at.error])
@@ -92,3 +103,48 @@ def test_compare_versions(tmp_path, monkeypatch):
     assert not at.exception, at.exception
     assert not at.error, [e.value for e in at.error]
     assert at.metric and at.dataframe
+
+
+def test_replay_day_by_day(tmp_path, monkeypatch):
+    at = goto(_app(tmp_path, monkeypatch, 120), "replay")
+    assert not at.exception
+    next(r for r in at.radio if r.key == "rp_prices").set_value("Simulated market (demo data)").run()
+    next(b for b in at.button if b.key == "rp_prepare").click().run()
+    assert not at.exception, at.exception
+    assert not at.error, [e.value for e in at.error]
+    assert any("day 1 of" in m.value for m in at.markdown)
+    at.selectbox(key="rp_speed").set_value("1 month").run()
+    next(b for b in at.button if b.key == "rp_next").click().run()
+    assert any("day 22 of" in m.value for m in at.markdown)
+    assert at.metric and not at.exception
+
+
+def test_bookmark_opens_page(tmp_path, monkeypatch):
+    shutil.copy("app.py", tmp_path / "app.py")
+    shutil.copy("config.yaml", tmp_path / "config.yaml")
+    for d in ["tradebot", "ui", "strategies", "portfolios", "docs", ".streamlit"]:
+        shutil.copytree(d, tmp_path / d, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.chdir(tmp_path)
+    at = AppTest.from_file(str(tmp_path / "app.py"), default_timeout=120)
+    at.query_params["page"] = "alerts"
+    at.run()
+    assert at.sidebar.radio(key="section").value == "bots"
+    assert at.radio(key="sub_bots").value == "alerts"
+
+
+def test_holdings_overview(tmp_path, monkeypatch):
+    at = goto(_app(tmp_path, monkeypatch, 120), "holdings")
+    assert not at.exception
+    assert any("No snapshot" in i.value for i in at.info)
+    paper = tmp_path / "paper"
+    paper.mkdir()
+    (paper / "equity.csv").write_text("date,nlv_eur,cash_eur\n2026-12-17,10000,4000\n2026-12-18,10150,4000\n")
+    (paper / "positions.csv").write_text("date,instrument,shares,avg_cost\n2026-12-18,SAP,20,300\n")
+    (paper / "fills.csv").write_text("exec_id,time,instrument,side,shares,price,commission,commission_ccy,stop\n"
+                                     "1,2026-12-17 09:01:00,SAP,BUY,20,300,3,EUR,False\n")
+    at.run()
+    assert not at.exception, at.exception
+    assert any("10,150" in m.value for m in at.metric)
+    assert len(at.dataframe) == 2
+    next(b for b in at.button if b.label == "Paper bot settings").click().run()
+    assert at.sidebar.radio(key="section").value == "bots"

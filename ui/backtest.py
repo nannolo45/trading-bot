@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from tradebot import library
-from ui.common import every_ref, load_any, page_header, run_backtest, show_run
+from ui.common import every_ref, go_button, load_any, page_header, run_backtest, show_run
 
 
 def render(cfg: dict) -> None:
@@ -31,6 +31,8 @@ def render(cfg: dict) -> None:
             st.session_state["last_run"] = str(folder)
     last = st.session_state.get("last_run")
     if last and Path(last).exists():
+        go_button(st, "Replay this run day by day", "replay", state={"rp_run": last})
         show_run(Path(last))
     else:
-        st.info("Pick versions and press Run backtest. Results show here and are saved under History.")
+        st.info("Pick versions and press Run backtest. Results show here and are saved in the History tab. "
+                "To watch a strategy trade one day at a time, use the Replay tab.")
