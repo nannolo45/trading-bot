@@ -41,7 +41,7 @@ def test_cash_limit_and_position_cap(setup):
     assert r["exposure"].max() <= 0.95 + 1e-9          # 90% limit, trimmed beyond +5 points
     r2 = run(cfg, prices, fx, portfolio.load("core/v002"))   # hard 35% cap
     share = r2["sleeves"].div(r2["equity"], axis=0).iloc[:-1]
-    assert share.max().max() <= 0.35 + 0.02
+    assert share.max().max() <= 0.35 + 0.01        # only overnight price drift above the cap
 
 
 def test_fifo_lots_add_up(setup):
