@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.12"
+__version__ = "1.13"
 BUILD_DATE = "2026-12-21"
 CHANGES = {
+    "1.13": "Update now no longer hangs: it starts the update in the background and says when to reload. "
+            "Settings shows whether a newer version is ready, and the build number.",
     "1.12": "Update now explains that the page shows a connection error for a minute or two while the app restarts.",
     "1.11": "Gatekeeper phase 1: a local AI model on your PC (Qwen3.5 via Ollama) gives its opinion on each "
             "morning's situation, logged next to the rules and never acted on. Set it up and score it on past "
