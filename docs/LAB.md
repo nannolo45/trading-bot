@@ -26,6 +26,37 @@ Only you decide what the paper account trades. The lab can't change it.
 The same actions exist as command-line commands (`python lab.py --help`) and as MCP
 tools (`lab_mcp.py`).
 
+## Think outside the box
+
+The owner wants agents to invent, not only to retune known strategies such as moving-average
+crossovers. This goes for every agent, including local models.
+
+- **Start from a situation, not an indicator.** Who is forced to buy or sell here, and what
+  usually happens next? Then write the rules that recognise it.
+- **Mix by setup.** Use different entry rules for different markets (calm or rough, rising or
+  falling, stocks weaker than gold), and stay out when nothing looks promising. In a recipe,
+  write each setup as one line under `entry: any:`, such as
+  `"vol < 0.15 and close > trend"` and `"vol >= 0.15 and rsi < 10"`, and read other
+  instruments with `instrument:`.
+- **Trade less, choose better.** A limit such as three new trades a day is a maximum, never a
+  target. Every trade has to earn back its fees.
+- **Try at least one idea that isn't in the library** in each session, next to any known one.
+- **Decide first what would prove it wrong.** Write the idea, the expected result and the
+  failure test in the journal before the first backtest.
+- **Compare it with its plain parts.** A clever mix must beat buy-and-hold, each of its rules
+  alone, and ideally the same number of random trades. If it only wins with one exact
+  setting, it's luck.
+- **Report failures too.** A clear "this doesn't work, because" is a useful result.
+
+Original ideas get no discount: they pass the same gate and use the same budget. The lab
+can't yet rank setups across instruments or limit trades per day over the whole account. If
+an idea needs that, describe it in the journal instead of forcing it into a recipe.
+
+The first test of this kind (24 December 2026) was a model that learned to choose among 13
+setups, at most three new trades a day. It lost to buy-and-hold in the hidden years, and its
+predictions had almost no link to the results. The daily limit hardly mattered. Don't repeat
+it with small changes; bring new information or a different idea.
+
 ## Instruments
 
 The lab tests on its own list, `lab.instruments` in `config.yaml` (shown on the Lab

@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.20"
+__version__ = "1.21"
 BUILD_DATE = "2026-12-24"
 CHANGES = {
+    "1.21": "AI lab: agents are now told to invent original ideas and mix rules by market situation, not only "
+            "retune known strategies. The promotion checks stay the same.",
     "1.20": "Hourly candles in backtests: choose Daily or Hourly on the Backtest, Replay, Robustness, Library, "
             "Compare and Portfolio pages. Hourly prices go back almost 3 years, and a strategy's numbers then count "
             "hours instead of days. Paper trading stays on daily candles.",

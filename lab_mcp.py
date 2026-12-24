@@ -33,7 +33,10 @@ Workflow: lab_info (data, budget, recipe language) -> draft_strategy -> backtest
 (idea, why it works, inspiration, what you tried, when it struggles) that becomes the owner's brief. Write lab_journal notes on what you
 tried and why. Results are after IBKR costs and German tax, next to buy-and-hold. The last years of data
 are locked for crystallize; every backtest counts against you in the deflated Sharpe check, so think
-before brute-forcing sweeps. Only the owner puts a crystallized strategy on the paper account."""
+before brute-forcing sweeps. Only the owner puts a crystallized strategy on the paper account.
+The owner wants original ideas, not only textbook strategies with new settings: read "Think outside the
+box" in docs/LAB.md. Start from a market situation, combine or switch rules by situation, say in the
+journal what would prove the idea wrong before you test it, and compare it with its plain parts."""
 
 server = MCPServer("trading-bot-lab", instructions=INSTRUCTIONS)
 
