@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 
 from . import library, portfolio, risk
-from .data import FX_TICKER, load_prices
+from .data import FX_TICKER, download_many, enough, load_prices
 from .strategies import signal_for
 
 LIVE_PORTS = {7496, 4001, 7498, 4003}
@@ -121,17 +121,47 @@ def _strategy_orders(cfg, spec, frames, held, eurusd, nlv, fraction) -> list[dic
     return out
 
 
-def _portfolio_orders(cfg, spec, frames, held, eurusd, cash_eur, state, kill_reason) -> list[dict]:
+def _shortlist(ib, account: str, spec: dict, insts: list[dict]) -> tuple[list, list, list, list]:
+    """For a portfolio that ranks a whole stock list: rank it on Yahoo's daily prices (IBKR limits
+    how much history can be asked for), then go on with only the stocks to buy and the ones held.
+    Returns (instruments, contracts, prices, signals)."""
+    start = (pd.Timestamp.today() - pd.DateOffset(years=2)).strftime("%Y-%m-%d")
+    tickers = [i["yahoo"] for i in insts]
+    prices = enough(download_many(tickers, start), tickers)
+    index = portfolio.market_ticker(spec)
+    market = download_many([index], start).get(index) if index else None
+    insts = [i for i in insts if i["yahoo"] in prices]
+    frames = [prices[i["yahoo"]] for i in insts]
+    sigs = portfolio.signals(spec, frames, market)
+    held = {p.contract.symbol for p in ib.positions(account)
+            if p.position and getattr(p.contract, "currency", "USD") == "USD"}
+    out = []
+    for inst, df, sig in zip(insts, frames, sigs):
+        mine = inst["ibkr"]["symbol"] in held
+        if not mine and sig.iloc[-1] < 1:
+            continue
+        try:
+            out.append((inst, _contract(ib, inst), df, sig))
+        except SystemExit as e:
+            if mine:
+                raise
+            print(f"  Left out: {e}")
+    print(f"  ranked {len(insts)} stocks: {sum(s.iloc[-1] >= 1 for s in sigs)} to hold"
+          + ("" if any(s.iloc[-1] > 0 for s in sigs) else " (the market rule says stay in cash)"))
+    return tuple(list(x) for x in zip(*out)) if out else ([], [], [], [])
+
+
+def _portfolio_orders(cfg, spec, frames, sigs, held, eurusd, cash_eur, state, kill_reason) -> list[dict]:
     insts = cfg["instruments"]
     n = len(insts)
     want, score, vol = np.zeros(n), np.zeros(n), np.zeros(n)
-    sigs = portfolio.signals(spec, frames)
     for i, df in enumerate(frames):
         x = portfolio.instrument_inputs(spec, df, sigs[i])
         # inputs are shifted by one day for the backtest; for tomorrow's open use today's values
         want[i] = sigs[i].iloc[-1]
         lb = int(spec["ranking"]["lookback"])
-        score[i] = df["Close"].iloc[-1] / df["Close"].iloc[-1 - lb] - 1 if len(df) > lb else np.nan
+        score[i] = want[i] if spec.get("universe") else \
+            df["Close"].iloc[-1] / df["Close"].iloc[-1 - lb] - 1 if len(df) > lb else np.nan
         vol[i] = x["vol"].shift(-1).iloc[-2] if len(x) > 1 else np.nan
     shares = np.array([held.get(i["name"], 0) for i in insts])
     last = np.array([float(df["Close"].iloc[-1]) for df in frames])
@@ -181,7 +211,12 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
             print(f"Note: account base currency is {base_ccy}; sizing assumes EUR.")
         eurusd = _eurusd(ib)
         insts = cfg["instruments"]
-        contracts = [_contract(ib, inst) for inst in insts]
+        ranked = bool(spec.get("universe"))
+        if ranked:
+            insts, contracts, frames, sigs = _shortlist(ib, account, spec, insts)
+            cfg = {**cfg, "instruments": insts}
+        else:
+            contracts = [_contract(ib, inst) for inst in insts]
         positions = {p.contract.conId: p for p in ib.positions(account)}
         held = {inst["name"]: int(positions[c.conId].position) if c.conId in positions else 0
                 for inst, c in zip(insts, contracts)}
@@ -193,11 +228,14 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
             result["not_managed"] = others
             print(f"  Also in the account, but not part of {icfg['strategy']}: {', '.join(others)}. "
                   "The bot leaves them alone; sell them yourself to free the money.")
-        frames = [_history(ib, c, inst, dividends=bool(spec.get("rotation"))) for inst, c in zip(insts, contracts)]
+        if not ranked:
+            frames = [_history(ib, c, inst, dividends=bool(spec.get("rotation"))) for inst, c in zip(insts, contracts)]
         from .recipe import set_market  # recipes may refer to other instruments
         set_market({inst["yahoo"]: df for inst, df in zip(insts, frames)})
 
         is_pf = spec.get("kind") == "portfolio"
+        if is_pf and not ranked:
+            sigs = portfolio.signals(spec, frames)
         state = load_state()
         r = risk.settings(spec) if is_pf else risk.RISK_DEFAULTS
 
@@ -210,9 +248,9 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
                 state["blocked"].append(name)
                 result.setdefault("stopped_out", []).append(name)
         if is_pf:
-            for inst, sig in zip(insts, portfolio.signals(spec, frames)):
-                if inst["name"] in state["blocked"] and sig.iloc[-1] == 0:
-                    state["blocked"].remove(inst["name"])
+            still_on = {inst["name"] for inst, sig in zip(insts, sigs) if sig.iloc[-1] > 0}
+            known = still_on if ranked else still_on | (set(state["blocked"]) - {i["name"] for i in insts})
+            state["blocked"] = [name for name in state["blocked"] if name in known]
 
         # kill switch
         kill_reason = state.get("killed_reason") if state.get("killed") else None
@@ -234,7 +272,7 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
                   + ". Switch it back on in the app.")
 
         if is_pf:
-            plan = _portfolio_orders(cfg, spec, frames, held, eurusd, cash_eur, state, kill_reason)
+            plan = _portfolio_orders(cfg, spec, frames, sigs, held, eurusd, cash_eur, state, kill_reason)
             if kill_reason and r["kill_switch_action"] == "flatten":
                 for p in plan:
                     p["target"] = 0

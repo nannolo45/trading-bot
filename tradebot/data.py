@@ -33,10 +33,51 @@ def _download(ticker: str, start: str, end: str | None) -> pd.DataFrame:
     return df[["Open", "High", "Low", "Close"]].dropna()
 
 
+def download_many(tickers: list[str], start: str, end: str | None = None, chunk: int = 100) -> dict:
+    """{ticker: daily candles} for hundreds of tickers at once. Tickers without data are left out."""
+    import yfinance as yf
+
+    out = {}
+    for _ in range(2):                                      # a second try for the ones that failed
+        todo = [t for t in tickers if t not in out]
+        for part in (todo[i:i + chunk] for i in range(0, len(todo), chunk)):
+            df = yf.download(part, start=start, end=end, auto_adjust=True, progress=False, group_by="ticker", threads=4)
+            if df is None or df.empty:
+                continue
+            df.index = pd.to_datetime(df.index).tz_localize(None)
+            for t in set(part) & set(df.columns.get_level_values(0)):
+                one = df[t][["Open", "High", "Low", "Close"]].dropna()
+                if len(one):
+                    out[t] = one
+    return out
+
+
+def enough(prices: dict, tickers: list[str]) -> dict:
+    """The prices, or an error if more than a tenth of a stock list is missing."""
+    if len(prices) < 0.9 * len(tickers):
+        raise RuntimeError(f"Yahoo returned prices for only {len(prices)} of {len(tickers)} stocks. Try again later.")
+    return prices
+
+
+def _cache_path(ticker: str, start: str, end: str | None) -> Path:
+    return CACHE_DIR / f"{ticker.replace('=', '_').replace('^', '_')}_{start}_{end or 'latest'}.csv"
+
+
+def load_many(tickers: list[str], start: str, end: str | None = None, refresh: bool = False) -> dict:
+    """Like load_prices for a whole stock list, with the same cache files."""
+    CACHE_DIR.mkdir(exist_ok=True)
+    paths = {t: _cache_path(t, start, end) for t in tickers}
+    fresh = download_many([t for t, p in paths.items() if refresh or not p.exists()], start, end)
+    for t, df in fresh.items():
+        df.to_csv(paths[t])
+    return enough({t: fresh[t] if t in fresh else pd.read_csv(p, index_col=0, parse_dates=True)
+                   for t, p in paths.items() if t in fresh or p.exists()}, tickers)
+
+
 def load_prices(ticker: str, start: str, end: str | None = None,
                 refresh: bool = False) -> pd.DataFrame:
     CACHE_DIR.mkdir(exist_ok=True)
-    path = CACHE_DIR / f"{ticker.replace('=', '_').replace('^', '_')}_{start}_{end or 'latest'}.csv"
+    path = _cache_path(ticker, start, end)
     if path.exists() and not refresh:
         return pd.read_csv(path, index_col=0, parse_dates=True)
     df = _download(ticker, start, end)
@@ -155,7 +196,8 @@ def demo_prices(ticker: str, start: str, end: str | None = None) -> pd.DataFrame
 
 
 def load_all(cfg: dict, demo: bool = False, refresh: bool = False) -> tuple[dict, pd.Series | None]:
-    """Return ({yahoo ticker: OHLC frame}, EURUSD close series or None)."""
+    """Return ({yahoo ticker: OHLC frame}, EURUSD close series or None). A config made by
+    portfolio.config_for for a stock list also brings the index it watches (`also_load`)."""
     bt = cfg["backtest"]
     hourly = bars.size(cfg) == bars.HOURLY
     if demo:
@@ -164,7 +206,12 @@ def load_all(cfg: dict, demo: bool = False, refresh: bool = False) -> tuple[dict
     else:
         load = load_hourly if hourly else load_prices
         loader = lambda t: load(t, bt["start"], bt["end"], refresh)  # noqa: E731
-    prices = {inst["yahoo"]: loader(inst["yahoo"]) for inst in cfg["instruments"]}
+    if cfg.get("universe") and hourly:
+        raise RuntimeError("This portfolio chooses from a whole stock list, which only works on daily candles.")
+    tickers = [inst["yahoo"] for inst in cfg["instruments"]]
+    prices = load_many(tickers, bt["start"], bt["end"], refresh) if cfg.get("universe") and not demo \
+        else {t: loader(t) for t in tickers}
+    prices.update({t: loader(t) for t in cfg.get("also_load", [])})
     needs_fx = any(inst["venue"] == "US" for inst in cfg["instruments"])
     fx = loader(FX_TICKER)["Close"] if needs_fx else None
     if hourly and fx is not None:

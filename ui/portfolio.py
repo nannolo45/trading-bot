@@ -9,10 +9,11 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from tradebot import bars, library, portfolio
+from tradebot import bars, library, portfolio, universes
 from tradebot.report import summarise
 from ui import common
 
+MARKET_RULE = {"yahoo": "^GSPC", "average": 200}
 SIZING_HELP = {
     "equal_weight": "Every open position gets the same share of the money allowed in the market.",
     "fixed_amount": "Every position gets the same euro amount (scaled down if the cash limit is hit).",
@@ -66,7 +67,36 @@ def switch_form(spec: dict, key: str) -> dict:
     return s
 
 
+RANKED_WARNING = (
+    "**The backtest looks better than it should.** It chooses from the companies that are in the S&P 500 *today*, "
+    "so it already knows who became big. A fair test with the companies of the time made 9.0% a year in 2018 to 2026 "
+    "after costs and tax, against 13.3% for an S&P 500 fund, with a smaller worst drop. "
+    "Trust the paper account, not this backtest.")
+
+
+def ranked_form(spec: dict, key: str) -> dict:
+    """A portfolio that ranks a whole stock list: how many stocks, how far back, and the market rule."""
+    rule = spec["rotation"]
+    st.markdown(f"**Holds the {rule['hold']} stocks that rose most steadily**, chosen each month from "
+                f"{len(universes.instruments(spec['universe']))} companies in the S&P 500")
+    s = {k: spec[k] for k in portfolio.DEFAULTS}
+    c1, c2 = st.columns(2)
+    hold = int(c1.number_input("Stocks to hold", 5, 30, int(rule["hold"]), key=f"{key}_hold",
+                               help="A stock is sold once it is no longer among the best three times this many."))
+    look = int(c2.number_input("Compare the last (trading days)", 20, 252, int(rule["lookback"]), key=f"{key}_look",
+                               help="126 trading days are about six months."))
+    calm = st.toggle("Sell everything while the S&P 500 is below its 200-day average", value=bool(rule.get("market")),
+                     key=f"{key}_market")
+    s["rotation"] = {**rule, "lookback": look, "market": (rule.get("market") or MARKET_RULE) if calm else None}
+    if hold != rule["hold"]:
+        s["rotation"].update(hold=hold, keep=3 * hold)
+        s["limits"] = {**spec["limits"], "max_positions": hold, "max_position_pct": round(100 / hold, 1)}
+    return s
+
+
 def settings_form(spec: dict, key: str) -> dict:
+    if spec["universe"]:
+        return ranked_form(spec, key)
     if spec["rotation"]:
         return switch_form(spec, key)
     s = {}
@@ -145,7 +175,11 @@ def render(cfg: dict) -> None:
     if c2.button("Use for paper trading", width="stretch", help="The paper bot trades this exact version"):
         common.save_config({**cfg, "ibkr": {**cfg["ibkr"], "strategy": spec["ref"]}})
         st.success(f"Paper trading now uses {library.label(spec['ref'])}")
-    if spec["rotation"]:
+    if spec["universe"]:
+        st.caption(f"On the paper account, one order is about 1/{spec['rotation']['hold']} of the account. Orders above "
+                   "\"Max per order\" are skipped, so set that limit higher than this (Bots & agents > Safety limits). "
+                   "It also sells US shares from the same list that it finds in the account and wouldn't pick.")
+    elif spec["rotation"]:
         st.caption("On the paper account, one order is about the whole account. Orders above \"Max per order\" "
                    "are skipped, so set that limit above the account's value (Bots & agents > Safety limits).")
     with st.expander("Save as a new portfolio"):
@@ -162,7 +196,11 @@ def render(cfg: dict) -> None:
 
     st.subheader("Backtest")
     demo = st.toggle("Demo data (synthetic, no internet)", value=False, key="pf_demo")
-    run_cfg = common.candle_choice(cfg, "pf_candles")
+    if spec["universe"]:
+        st.warning(RANKED_WARNING)
+        st.caption("Buy & hold here is the S&P 500 fund (SXR8). The first run downloads about 500 price histories "
+                   "and takes a minute or two.")
+    run_cfg = cfg if spec["universe"] else common.candle_choice(cfg, "pf_candles")
     if st.button("Run backtest", width="stretch", key="pf_run"):
         specs = [spec]
         if changed and (new["strategies"] or new.get("rotation")):
@@ -186,7 +224,8 @@ def render(cfg: dict) -> None:
     rows = [portfolio.load(f"{name}/v{x:03d}") for x in portfolio.versions(name)]
     st.dataframe(pd.DataFrame([dict(version=r["version"], created=r.get("created"), notes=r.get("notes"),
                                     strategies=", ".join(r["strategies"]) or
-                                    f"monthly switch, {r['rotation']['lookback']} days", sizing=r["sizing"]["method"],
+                                    (f"{r['rotation']['hold']} steadiest stocks" if r["universe"] else "monthly switch")
+                                    + f", {r['rotation']['lookback']} days", sizing=r["sizing"]["method"],
                                     invested=r["limits"]["max_invested_pct"], per_position=r["limits"]["max_position_pct"],
                                     risk="on" if any((r.get("risk") or {}).values()) else "off") for r in rows]),
                  hide_index=True, width="stretch")

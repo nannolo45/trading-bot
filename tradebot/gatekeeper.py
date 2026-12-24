@@ -67,7 +67,12 @@ def settings(cfg: dict) -> dict:
 def _signals(spec: dict, prices: dict) -> dict:
     """{ticker: 1/0 per day (not shifted)} for a strategy version or a portfolio."""
     if spec.get("kind") == "portfolio":
-        from .portfolio import signals
+        from .portfolio import market_ticker, signals
+        if spec.get("universe"):               # a ranked stock list: 1 while a stock is among the best
+            market = market_ticker(spec)
+            stocks = {t: df for t, df in prices.items() if t != market}
+            sigs = signals(spec, list(stocks.values()), prices.get(market))
+            return {t: (s >= 1).astype(float) for t, s in zip(stocks, sigs)}
         return {t: s.fillna(0.0) for t, s in zip(prices, signals(spec, list(prices.values())))}
     from .strategies import signal_for
     return {t: signal_for(spec["base"], df, spec["params"]).fillna(0.0) for t, df in prices.items()}
@@ -121,21 +126,36 @@ def _strategy_track(prices: dict, sigs: dict, i_by: dict, days: int) -> tuple[fl
     return _r(np.mean(strat) * 100), _r(np.mean(bh) * 100)
 
 
+def _ranked_track(prices: dict, sigs: dict, asof, days: int) -> tuple[float | None, float | None]:
+    """Like _strategy_track for a ranked stock list: the picked stocks in equal parts against all of them."""
+    opens = pd.DataFrame({t: prices[t]["Open"] for t in sigs}).loc[:asof]
+    if len(opens) < days + 1:
+        return None, None
+    r = opens.pct_change(fill_method=None)
+    held = pd.DataFrame(sigs).reindex(opens.index).shift(2) > 0       # signal, next open, the open after that
+    picked = r.where(held).mean(axis=1).fillna(0.0).iloc[-days:]
+    return _r((np.prod(1 + picked) - 1) * 100), _r((np.prod(1 + r.mean(axis=1).iloc[-days:]) - 1) * 100)
+
+
 def situation_card(cfg: dict, prices: dict, spec: dict, asof=None, sigs: dict | None = None,
                    account: dict | None = None) -> dict:
     """Everything the gatekeeper knows on day `asof` (default: the last day), from data up to
     that day's close only. `account` adds paper-account facts when there are any."""
     sigs = sigs or _signals(spec, prices)
-    asof = pd.Timestamp(asof) if asof is not None else min(df.index[-1] for df in prices.values())
+    ranked = bool(spec.get("universe"))
+    if asof is None:                           # one stock without recent prices shouldn't hold back a whole list
+        asof = max(df.index[-1] for df in prices.values()) if ranked else min(df.index[-1] for df in prices.values())
+    asof = pd.Timestamp(asof)
     i_by = {t: int(df.index.searchsorted(asof, side="right")) - 1 for t, df in prices.items()}
     names = {i["yahoo"]: i["name"] for i in cfg.get("instruments", [])}
     insts = {}
     for t, df in prices.items():
-        if i_by[t] < 60:
-            continue
+        if i_by[t] < 60 or (ranked and (t not in sigs or not sigs[t].iloc[: i_by[t] + 1].iloc[-2:].any())):
+            continue                           # of a ranked list, only the stocks it picks or just dropped
         insts[t] = dict(name=names.get(t, t), **_instrument_card(df, sigs[t], i_by[t]))
-    s126, b126 = _strategy_track(prices, sigs, i_by, 126)
-    s252, b252 = _strategy_track(prices, sigs, i_by, 252)
+    track = (lambda days: _ranked_track(prices, sigs, asof, days)) if ranked else \
+        (lambda days: _strategy_track(prices, sigs, i_by, days))
+    (s126, b126), (s252, b252) = track(126), track(252)
     planned = [v["planned"] for v in insts.values()]
     card = dict(
         date=str(asof.date()), strategy=spec.get("ref"),

@@ -1,0 +1,21 @@
+name: steady_trend_stocks
+version: 1
+parent: null
+created: 2026-12-24 02:20
+notes: Once a month, holds the 10 S&P 500 stocks that rose most steadily over the last six months,
+  and only while the S&P 500 is above its 200-day average. Otherwise it waits in cash.
+strategies: []
+universe: sp500_2026_12
+rotation:
+  score: steady
+  lookback: 126
+  hold: 10
+  keep: 30
+  market: {yahoo: ^GSPC, average: 200}
+limits:
+  max_invested_pct: 99.0
+  max_position_pct: 10.0
+  max_positions: 10
+  min_cash_eur: 0.0
+trading: {min_trade_eur: 300.0, rebalance_band_pct: 1000.0, max_new_per_day: 3}
+risk: {}

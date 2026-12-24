@@ -128,8 +128,8 @@ def compare(cfg: dict, prices: dict, fx) -> dict | None:
         i = inst.get(f["instrument"])
         if i is None:
             continue
-        df = prices[i["yahoo"]]
-        if f["day"] not in df.index:
+        df = prices.get(i["yahoo"])
+        if df is None or f["day"] not in df.index:
             continue
         open_px = df.loc[f["day"], "Open"]
         sign = 1 if f["side"] == "BUY" else -1
