@@ -127,7 +127,10 @@ the NAS. Include it in your NAS backups.
    subscribe to the topic you choose on the *Alerts* page, then switch alerts on
    there and press *Send a test alert*. For Telegram instead, put
    `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`.
-6. **Tax export (optional):** create a Flex Query and a Flex Web Service token in
+6. **Share with Claude (optional):** the page of that name under **Bots & agents** sends the
+   account's value, positions, fills and log to a private GitHub repository every weekday
+   evening, so Claude can check the real results. It shows how to create the access key.
+7. **Tax export (optional):** create a Flex Query and a Flex Web Service token in
    the IBKR portal (steps on the *Tax export* page), put the token in `.env` as
    `IBKR_FLEX_TOKEN` and the query id on that page.
 
@@ -305,6 +308,7 @@ tradebot/risk.py       stop-losses, position cap, kill switch
 tradebot/universes/    stock lists a portfolio can choose from
 tradebot/paper_tracking.py  snapshots and the shadow-backtest comparison
 tradebot/alerts.py     ntfy / Telegram alerts
+tradebot/share.py      daily upload of the paper numbers to a private GitHub repository
 tradebot/kap_export.py IBKR Flex Query download and the Anlage KAP / KAP-INV report
 tradebot/tax.py        German tax rules
 tradebot/report.py     metrics and report files

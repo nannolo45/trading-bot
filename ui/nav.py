@@ -21,7 +21,8 @@ SECTIONS = [
     ("test", ":material/science: Test", "Try strategies on past or simulated prices before any bot trades them.",
      [("Backtest", "backtest"), ("Replay day by day", "replay"), ("Robustness", "validate"), ("History", "history")]),
     ("bots", ":material/smart_toy: Bots & agents", "Set up, watch and stop the paper bot and the AI agents.",
-     [("Paper bot", "paper"), ("Safety limits", "risk"), ("Alerts", "alerts"), ("AI lab", "lab")]),
+     [("Paper bot", "paper"), ("Safety limits", "risk"), ("Alerts", "alerts"), ("Share with Claude", "share"),
+      ("AI lab", "lab")]),
     ("settings", ":material/settings: Settings", "Backtest period, instruments, costs and tax, updates.",
      [("Settings", "settings")]),
 ]
