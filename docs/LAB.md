@@ -35,8 +35,9 @@ crossovers. This goes for every agent, including local models.
   usually happens next? Then write the rules that recognise it.
 - **Mix by setup.** Use different entry rules for different markets (calm or rough, rising or
   falling, stocks weaker than gold), and stay out when nothing looks promising. In a recipe,
-  put each setup in its own `all` block inside one `any`, and read other instruments with
-  `instrument:`.
+  write each setup as one line under `entry: any:`, such as
+  `"vol < 0.15 and close > trend"` and `"vol >= 0.15 and rsi < 10"`, and read other
+  instruments with `instrument:`.
 - **Trade less, choose better.** A limit such as three new trades a day is a maximum, never a
   target. Every trade has to earn back its fees.
 - **Try at least one idea that isn't in the library** in each session, next to any known one.
