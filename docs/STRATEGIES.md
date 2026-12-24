@@ -93,6 +93,44 @@ So most of its lead comes from the last two years. That is why it belongs on pap
 about the whole account, so set *Max per order* on the Safety limits page above the
 account's value, or the order is skipped. The bot leaves other shares in the account alone.
 
+## Steady-trend stocks
+
+The `steady_trend_stocks` portfolio (Portfolio page) picks from all 500 companies in the
+S&P 500 and holds ten.
+
+**Rules.** At the end of each month, score every company: its gain over the last 126
+trading days (about six months), divided by the distance its price walked up and down to
+get there. A straight climb scores high, a wild ride to the same place scores low. Buy the
+best ten in equal parts, at most three new ones a day. Keep a stock until it is no longer
+among the best 30. If the S&P 500 is below its 200-day average at the month end, sell
+everything and wait in cash.
+
+**Works well** in long, calm uptrends, and it steps aside in long falls such as 2008.
+**Struggles** when the market drops and recovers quickly, because it sells low and is late
+to return. Expect about 65 to 80 orders a year.
+
+**What the tests showed** (S&P 500 companies of the time, after costs and tax):
+
+| | Steady trend | S&P 500 fund |
+| --- | --- | --- |
+| 2018 to 2026 | 9.0% a year, worst drop 22% | 13.3%, worst drop 33% |
+
+So it lowered the drops but earned less than the fund. It is on paper to see whether that
+holds on new data, not because it won.
+
+**The app's own backtest looks far too good**: about 25% a year before tax since 2018. It
+chooses from the companies that are in the S&P 500 today, so it already knows who became
+big. Judge this strategy by the paper account and the table above.
+
+**On the paper account.** Press *Use for paper trading* on its Portfolio page. One order is
+about a tenth of the account, so *Max per order* on the Safety limits page must be higher
+than that. The bot trades one strategy or portfolio at a time: choosing this one stops the
+previous one, and US shares from the list that it wouldn't pick are sold. A share that
+costs more than a tenth of the account is skipped, and that part stays in cash.
+
+The stock list is fixed per version (`tradebot/universes/sp500_2026_12.csv`), so it needs a
+new version when the index has changed a lot.
+
 ---
 
 ## SMA crossover (`sma_crossover`)

@@ -18,6 +18,10 @@ holds only the instrument with the best return over the last `lookback` candles 
 chooses again at each month end. It brings its own `instruments:`, used in place of the
 main list in config.yaml (backtest, paper bot and tracking alike).
 
+With `universe:` (a list in tradebot/universes/) the switch *ranks* hundreds of stocks instead:
+each month end it scores them all, buys the best `hold`, and keeps a stock until it leaves the
+best `keep`. A `market:` rule sells everything while an index is below its average.
+
 Portfolio versions live in portfolios/<name>/vNNN.yaml, like strategy versions.
 `plan_orders` is shared with the paper bot, so paper trading follows the same rules.
 """
@@ -37,11 +41,12 @@ import pandas as pd
 import yaml
 
 from .config import read_yaml
-from . import bars, library
+from . import bars, library, universes
 from .data import load_all
 from .engine import BENCHMARK, run
 from .risk import RiskManager
 from .costs import affordable_shares, commission, fill_price, fx_fee_usd
+from .recipe import set_market
 from .strategies import signal_for
 
 ROOT = Path("portfolios")
@@ -49,6 +54,7 @@ PREFIX = "portfolio:"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,48}$")
 SIZING_METHODS = ["equal_weight", "fixed_amount", "inverse_volatility"]
 COMBINE = ["any", "all", "majority"]
+KEEP = 0.5            # a ranked portfolio's signal for "keep it if held, but don't buy it"
 
 DEFAULTS = {
     "strategies": [],
@@ -60,11 +66,13 @@ DEFAULTS = {
         "max_positions": 0,                # 0 = no limit
         "min_cash_eur": 0.0,               # never let cash fall below this
     },
-    "trading": {"min_trade_eur": 300.0, "rebalance_band_pct": 20.0},
+    "trading": {"min_trade_eur": 300.0, "rebalance_band_pct": 20.0,
+                "max_new_per_day": 0},     # new positions per day, 0 = no limit
     "ranking": {"lookback": 126},          # trailing return used when slots are scarce
     "risk": {},                            # see tradebot/risk.py
     "rotation": {},                        # {lookback: 126} = hold only the strongest, chosen monthly
     "instruments": [],                     # its own instrument list; empty = the one in config.yaml
+    "universe": "",                        # or a stock list from tradebot/universes/ to rank
 }
 
 
@@ -168,8 +176,18 @@ def install_presets(presets: Path = Path("presets")) -> list[str]:
 # -------------------------------------------------------------- instruments --
 def config_for(cfg: dict, spec: dict) -> dict:
     """The settings a version runs with: its own instrument list, if it has one."""
-    own = spec.get("instruments") if spec.get("kind") == "portfolio" else None
-    return {**cfg, "instruments": own} if own else cfg
+    if spec.get("kind") != "portfolio":
+        return cfg
+    if spec.get("universe"):
+        market = market_ticker(spec)
+        return {**cfg, "instruments": universes.instruments(spec["universe"]), "universe": spec["universe"],
+                "also_load": [market] if market else []}
+    return {**cfg, "instruments": spec["instruments"]} if spec.get("instruments") else cfg
+
+
+def market_ticker(spec: dict) -> str | None:
+    """The index a ranked portfolio's market rule watches (a price series, never traded)."""
+    return ((spec.get("rotation") or {}).get("market") or {}).get("yahoo")
 
 
 def paper_config(cfg: dict) -> dict:
@@ -179,14 +197,19 @@ def paper_config(cfg: dict) -> dict:
 
 def run_with_benchmark(cfg: dict, specs: list[dict], demo: bool = False, refresh: bool = False) -> list[dict]:
     """Backtest versions next to buy & hold. Buy & hold covers the instruments the versions
-    trade when they all share one list, otherwise the main list."""
+    trade when they all share one list, otherwise the main list. For a list of hundreds of
+    stocks it is a fund on the same index."""
     cfgs = [config_for(cfg, s) for s in specs]
-    every = {i["yahoo"]: i for c in [*cfgs, cfg] for i in c["instruments"]}
     lists = {tuple(i["yahoo"] for i in c["instruments"]): c for c in cfgs}
     bench = next(iter(lists.values())) if len(lists) == 1 else cfg
-    if bench is not cfg:                    # nothing uses the main list
-        every = {i["yahoo"]: i for i in bench["instruments"]}
-    prices, fx = load_all({**cfg, "instruments": list(every.values())}, demo=demo, refresh=refresh)
+    if bench.get("universe"):
+        bench = {**cfg, "instruments": [universes.FUNDS[bench["universe"]]]}
+    prices, fx = {}, None
+    for c in {id(c): c for c in [*lists.values(), bench]}.values():
+        more, rate = load_all(c, demo=demo, refresh=refresh)
+        prices.update(more)
+        fx = rate if fx is None else fx
+    set_market(prices)
     return [run(c, prices, fx, s) for c, s in zip([*cfgs, bench], [*specs, BENCHMARK])]
 
 
@@ -200,8 +223,41 @@ def strongest_signal(frames: list[pd.DataFrame], lookback: int) -> list[pd.Serie
     return [(choice == k).astype(float).reindex(f.index) for k, f in enumerate(frames)]
 
 
-def signals(spec: dict, frames: list[pd.DataFrame]) -> list[pd.Series]:
-    """1/0 per candle for each instrument (not yet shifted)."""
+def steady_scores(close: pd.DataFrame, lookback: int) -> pd.DataFrame:
+    """How steadily each stock rose: its gain over `lookback` candles divided by the distance its
+    price walked to get there. 1 = straight up, 0 = went nowhere. Empty for stocks without a
+    price in the last 5 candles, or with a jump of over 80% in a day (a data error)."""
+    filled = close.ffill()
+    moves = filled.pct_change(fill_method=None).abs()
+    score = np.log(filled / filled.shift(lookback)) / moves.rolling(lookback).sum()
+    return score.where(close.ffill(limit=5).notna() & (moves.rolling(lookback).max() <= 0.8))
+
+
+def ranked_signal(frames: list[pd.DataFrame], rule: dict, market: pd.DataFrame | None) -> list[pd.Series]:
+    """Which stocks to buy or keep, decided at each month end. Not yet shifted.
+
+    Above 1 = buy (the best `hold`, the strongest highest), KEEP = don't buy, but keep it if
+    held (the best `keep`), 0 = sell."""
+    hold, keep = int(rule["hold"]), int(rule["keep"])
+    close = pd.concat([f["Close"] for f in frames], axis=1, keys=range(len(frames))).sort_index()
+    ends = bars.month_ends(close.index)
+    rank = steady_scores(close, int(rule["lookback"]))[ends].rank(axis=1, ascending=False, method="first")
+    sig = (2 - (rank - 1) / hold).where(rank <= hold, (rank <= keep) * KEEP)
+    if rule.get("market"):
+        if market is None:
+            raise ValueError(f"No prices for {rule['market']['yahoo']}, needed for the market rule.")
+        index = market["Close"]
+        up = index > index.rolling(int(rule["market"]["average"])).mean()
+        sig[~up.reindex(sig.index, method="ffill", fill_value=False)] = 0.0
+    sig = sig.reindex(close.index).ffill().fillna(0.0)
+    return [sig[k].reindex(f.index) for k, f in enumerate(frames)]
+
+
+def signals(spec: dict, frames: list[pd.DataFrame], market: pd.DataFrame | None = None) -> list[pd.Series]:
+    """1/0 per candle for each instrument (not yet shifted). A ranked portfolio also uses the
+    values explained in ranked_signal, and needs the prices of its market_ticker."""
+    if spec.get("universe"):
+        return ranked_signal(frames, spec["rotation"], market)
     if spec.get("rotation"):
         return strongest_signal(frames, spec["rotation"]["lookback"])
     return [combined_signal(spec, df) for df in frames]
@@ -225,7 +281,7 @@ def instrument_inputs(spec: dict, df: pd.DataFrame, signal: pd.Series) -> pd.Dat
     out = pd.DataFrame(index=df.index)
     out["want"] = signal.shift(1).fillna(0.0)
     lb = int(spec["ranking"]["lookback"])
-    out["score"] = (close / close.shift(lb) - 1).shift(1)
+    out["score"] = out["want"] if spec.get("universe") else (close / close.shift(lb) - 1).shift(1)
     vl = int(spec["sizing"].get("vol_lookback", 60))
     out["vol"] = (close.pct_change().rolling(vl).std() * math.sqrt(bars.per_year(df.index))).shift(1)
     return out
@@ -236,7 +292,7 @@ def target_values(spec: dict, want, score, vol, held, equity_eur: float) -> np.n
     """Target position value in EUR per instrument."""
     n = len(want)
     lim = spec["limits"]
-    active = [i for i in range(n) if want[i] > 0]
+    active = [i for i in range(n) if want[i] > (0 if held[i] else KEEP)]
     mp = int(lim.get("max_positions") or 0)
     if mp and len(active) > mp:
         def rank(i):
@@ -313,6 +369,7 @@ def plan_orders(spec: dict, costs: dict, venues: list[str], want, score, vol, sh
         return orders
     blocked = set(blocked_buys or ())
     order = sorted(range(n), key=lambda i: -(score[i] if np.isfinite(score[i]) else -1e9))
+    new_left = int(spec["trading"].get("max_new_per_day") or 0) or n
     for i in order:  # buys
         if not tradable[i] or target[i] <= 0 or orders.get(i, 0) < 0 or i in blocked:
             continue
@@ -322,13 +379,14 @@ def plan_orders(spec: dict, costs: dict, venues: list[str], want, score, vol, sh
         if gap < min_trade:
             continue
         spendable = min(gap, cash - spec["limits"].get("min_cash_eur", 0.0), invest_cap - invested)
-        if spendable < min_trade:
+        if spendable < min_trade or (shares[i] == 0 and new_left == 0):
             continue
         n_sh = affordable_shares(spendable * rate[i], px_ccy[i] * (1 + costs["slippage_bps"] / 10_000),
                                  venues[i], costs)
         if n_sh <= 0 or n_sh * px_eur[i] < min_trade:
             continue
         orders[i] = n_sh
+        new_left -= shares[i] == 0
         cash -= n_sh * px_eur[i] * 1.005
         invested += n_sh * px_eur[i]
     return orders
@@ -338,6 +396,8 @@ def plan_orders(spec: dict, costs: dict, venues: list[str], want, score, vol, sh
 def run_book(cfg: dict, prices: dict, fx: pd.Series | None, spec: dict, start=None, end=None) -> dict:
     """Backtest a portfolio version. Same output shape as engine.run_portfolio."""
     insts = config_for(cfg, spec)["instruments"]
+    if spec.get("universe"):                       # a few of the hundreds may have no prices
+        insts = [i for i in insts if i["yahoo"] in prices]
     costs = cfg["costs"]
     n = len(insts)
     venues = [i["venue"] for i in insts]
@@ -347,7 +407,7 @@ def run_book(cfg: dict, prices: dict, fx: pd.Series | None, spec: dict, start=No
         if end is not None:
             df = df.loc[:bars.window_end(end)]
         frames.append(df)
-    inputs = [instrument_inputs(spec, df, s) for df, s in zip(frames, signals(spec, frames))]
+    inputs = [instrument_inputs(spec, df, s) for df, s in zip(frames, signals(spec, frames, prices.get(market_ticker(spec))))]
     dates = sorted(set().union(*[f.index for f in frames]))
     dates = pd.DatetimeIndex(dates)
     if start is not None:

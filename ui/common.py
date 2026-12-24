@@ -197,7 +197,7 @@ def run_backtest(specs: list[dict], cfg: dict, label: str, demo: bool, refresh: 
             folder = RUNS / (stamp + (f"_{slug}" if slug else "") +
                              ("_hourly" if bars.size(cfg) == bars.HOURLY else "") + ("_DEMO" if demo else ""))
             summarise(results, cfg, folder, data=bars.data_tag(cfg, demo), record=record)
-            used = {**cfg, "strategies_used": [{k: s[k] for k in ("ref", "base", "params", "strategies", "sizing", "limits", "risk", "rotation", "instruments")
+            used = {**cfg, "strategies_used": [{k: s[k] for k in ("ref", "base", "params", "strategies", "sizing", "limits", "risk", "rotation", "universe", "instruments")
                                                if k in s} for s in specs]}
             (folder / "config_used.yaml").write_text(yaml.safe_dump(used, sort_keys=False), encoding="utf-8")
             return folder

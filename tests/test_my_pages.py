@@ -3,6 +3,7 @@ import shutil
 
 import pandas as pd
 import pytest
+import yaml
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -82,6 +83,26 @@ def test_tax_page_from_backtest(tmp_path, monkeypatch):
     at.number_input[0].set_value(2025).run()
     ok(at)
     assert any("Zeile 20" in str(d.value) for d in at.dataframe)
+
+
+def test_steady_trend_portfolio_page(tmp_path, monkeypatch):
+    from tradebot import universes
+    rows = universes._rows("sp500_2026_12")[:40]
+    monkeypatch.setattr(universes, "_rows", lambda name: rows)
+    at = goto(_app(tmp_path, monkeypatch), "portfolio")
+    at.selectbox(key="pf_name").set_value("steady_trend_stocks").run()
+    ok(at)
+    assert any("already knows who became big" in w.value for w in at.warning)
+    next(n for n in at.number_input if n.label == "Stocks to hold").set_value(5).run()
+    next(t for t in at.toggle if (t.key or "").endswith("_market")).set_value(False).run()
+    next(t for t in at.toggle if t.key == "pf_demo").set_value(True).run()
+    next(b for b in at.button if b.key == "pf_run").click().run()
+    ok(at)
+    next(b for b in at.button if b.label == "Save as new version").click().run()
+    ok(at)
+    saved = yaml.safe_load((tmp_path / "portfolios" / "steady_trend_stocks" / "v002.yaml").read_text())
+    assert saved["rotation"]["hold"] == 5 and saved["rotation"]["keep"] == 15 and not saved["rotation"]["market"]
+    assert saved["limits"]["max_positions"] == 5 and saved["universe"] == "sp500_2026_12" and not saved["instruments"]
 
 
 def test_switch_portfolio_page(tmp_path, monkeypatch):

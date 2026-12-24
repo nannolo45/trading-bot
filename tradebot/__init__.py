@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.23"
+__version__ = "1.24"
 BUILD_DATE = "2026-12-24"
 CHANGES = {
+    "1.24": "New portfolio steady_trend_stocks: each month it holds the ten S&P 500 stocks that rose most steadily, "
+            "or cash while the index is below its 200-day average. Made for following on the paper account.",
     "1.23": "Fix: monthly strategies (momentum, and lab recipes that rebalance monthly) now change only at the end "
             "of a month on the paper account too. Before, the paper bot could trade them on any day.",
     "1.22": "New portfolio stocks_bonds_gold: each month it moves everything into whichever did best over six "

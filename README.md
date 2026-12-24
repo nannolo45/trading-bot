@@ -22,6 +22,9 @@ It is a learning and research tool, not financial or tax advice.
   strongest of the S&P 500 fund, euro government bonds and gold over six months, and
   chooses again each month. It brings its own three funds, so your instrument list stays
   as it is. See [docs/STRATEGIES.md](docs/STRATEGIES.md).
+- **Steady-trend stocks:** the `steady_trend_stocks` portfolio ranks the 500 companies in
+  the S&P 500 each month and holds the ten that rose most steadily, or cash while the
+  index is below its 200-day average. Meant for following on paper.
 - **Portfolios:** all instruments share one account, like at IBKR. A portfolio
   version (`portfolios/<name>/vNNN.yaml`) picks one or more strategy versions, a
   sizing method (equal weight by default, fixed amount, or inverse volatility), a
@@ -299,6 +302,7 @@ tradebot/costs.py      IBKR fees, FX fee, slippage
 tradebot/engine.py     the backtest loop (sleeves) and run() for any version
 tradebot/portfolio.py  shared-cash portfolio engine, sizing, cash limit, FIFO lots
 tradebot/risk.py       stop-losses, position cap, kill switch
+tradebot/universes/    stock lists a portfolio can choose from
 tradebot/paper_tracking.py  snapshots and the shadow-backtest comparison
 tradebot/alerts.py     ntfy / Telegram alerts
 tradebot/kap_export.py IBKR Flex Query download and the Anlage KAP / KAP-INV report
