@@ -17,7 +17,7 @@ from . import bars
 
 CACHE_DIR = Path("data_cache")
 FX_TICKER = "EURUSD=X"
-TIMEZONE = "Europe/Berlin"       # hourly candles are stamped in German time
+TIMEZONE = bars.TIMEZONE
 HOURLY_PERIOD = "730d"           # the most hourly history Yahoo gives: 730 trading days, almost 3 years
 DEMO_HOURLY_DAYS = 1060          # calendar days of synthetic hourly prices, about the same span
 

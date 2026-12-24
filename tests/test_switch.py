@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from test_paper_hook import FakeIB, env  # noqa: F401 - env is a fixture
-from tradebot import gatekeeper, ibkr, paper_tracking, portfolio
+from tradebot import bars, gatekeeper, ibkr, paper_tracking, portfolio
 from tradebot.config import load_config
 from tradebot.data import load_all
 
@@ -65,8 +65,21 @@ def test_does_not_choose_again_before_the_month_is_over(monkeypatch):
     frames = [pd.DataFrame({"Close": s}) for s in (up, jump)]
     real = pd.Timestamp
     for today, want in (("2026-11-19", [1, 0]), ("2026-12-01", [0, 1])):
-        monkeypatch.setattr(portfolio.pd, "Timestamp", NS(now=lambda tz=None, t=today: real(t, tz=tz)))
+        monkeypatch.setattr(bars.pd, "Timestamp", NS(now=lambda tz=None, t=today: real(t, tz=tz)))
         assert [s.iloc[-1] for s in portfolio.strongest_signal(frames, 126)] == want
+
+
+def test_monthly_strategies_wait_for_the_month_end(monkeypatch):
+    from tradebot.strategies import signal_for
+    idx = pd.bdate_range("2026-01-01", "2026-11-18")
+    df = pd.DataFrame(100.0, idx, ["Open", "High", "Low", "Close"])
+    df.iloc[-5:] = 120.0                                                 # turned positive in mid-November
+    recipe = dict(indicators={"up": dict(fn="roc", period=60)}, when={"all": ["up > 0"]}, rebalance="monthly")
+    real = pd.Timestamp
+    for today, want in (("2026-11-19", 0), ("2026-12-01", 1)):
+        monkeypatch.setattr(bars.pd, "Timestamp", NS(now=lambda tz=None, t=today: real(t, tz=tz)))
+        assert signal_for("momentum", df, dict(lookback=60)).iloc[-1] == want
+        assert signal_for("recipe", df, dict(_recipe=recipe)).iloc[-1] == want
 
 
 def test_buy_and_hold_covers_the_same_instruments(cfg):

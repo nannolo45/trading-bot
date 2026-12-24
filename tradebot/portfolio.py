@@ -38,7 +38,7 @@ import yaml
 
 from .config import read_yaml
 from . import bars, library
-from .data import TIMEZONE, load_all
+from .data import load_all
 from .engine import BENCHMARK, run
 from .risk import RiskManager
 from .costs import affordable_shares, commission, fill_price, fx_fee_usd
@@ -191,19 +191,11 @@ def run_with_benchmark(cfg: dict, specs: list[dict], demo: bool = False, refresh
 
 
 # ------------------------------------------------------------------ signals --
-def _month_ends(dates: pd.DatetimeIndex) -> np.ndarray:
-    """True on each month's last candle. The newest candle only counts once the month is over:
-    until then nobody knows it was the last one."""
-    now = pd.Timestamp.now(tz=TIMEZONE).tz_localize(None)
-    month = dates.to_period("M")
-    return np.asarray(month != month[1:].append(pd.PeriodIndex([now.to_period("M")])))
-
-
 def strongest_signal(frames: list[pd.DataFrame], lookback: int) -> list[pd.Series]:
     """1 for the instrument with the best return over `lookback` candles, chosen at each month
     end and held for the next month, 0 for the others. Not yet shifted."""
     close = pd.concat([f["Close"] for f in frames], axis=1, keys=range(len(frames))).sort_index().ffill()
-    past = close.pct_change(int(lookback), fill_method=None)[_month_ends(close.index)].dropna(how="all")
+    past = close.pct_change(int(lookback), fill_method=None)[bars.month_ends(close.index)].dropna(how="all")
     choice = past.idxmax(axis=1).reindex(close.index).ffill()
     return [(choice == k).astype(float).reindex(f.index) for k, f in enumerate(frames)]
 

@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.22"
+__version__ = "1.23"
 BUILD_DATE = "2026-12-24"
 CHANGES = {
+    "1.23": "Fix: monthly strategies (momentum, and lab recipes that rebalance monthly) now change only at the end "
+            "of a month on the paper account too. Before, the paper bot could trade them on any day.",
     "1.22": "New portfolio stocks_bonds_gold: each month it moves everything into whichever did best over six "
             "months, the S&P 500 fund, euro government bonds or gold. Backtest it, replay it or put it on the "
             "paper account; it brings its own three funds. New strategies and portfolios now arrive with updates.",
