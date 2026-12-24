@@ -12,8 +12,6 @@ import pandas as pd
 
 from tradebot import bars, library, portfolio
 from tradebot.config import load_config
-from tradebot.data import load_all
-from tradebot.engine import BENCHMARK, run
 from tradebot.report import summarise
 
 
@@ -45,9 +43,7 @@ def main():
     refs = args.strategies or cfg.get("active_strategies") or library.latest_refs()
     if refs == ["all"]:
         refs = library.latest_refs()
-    specs = [portfolio.load_any(r) for r in refs] + [BENCHMARK]
-    prices, fx = load_all(cfg, demo=args.demo, refresh=args.refresh)
-    results = [run(cfg, prices, fx, s) for s in specs]
+    results = portfolio.run_with_benchmark(cfg, [portfolio.load_any(r) for r in refs], args.demo, args.refresh)
     summary = summarise(results, cfg, Path(args.out), data=bars.data_tag(cfg, args.demo))
 
     pd.set_option("display.width", 200)

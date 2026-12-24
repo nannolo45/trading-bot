@@ -13,6 +13,11 @@ same cash, like a real IBKR account:
   positions are only resized when they drift more than `rebalance_band_pct`.
 - Tax lots are first-in, first-out, as German law requires within one account.
 
+A portfolio can also be a *monthly switch* (`rotation:`): instead of asking strategies, it
+holds only the instrument with the best return over the last `lookback` candles and
+chooses again at each month end. It brings its own `instruments:`, used in place of the
+main list in config.yaml (backtest, paper bot and tracking alike).
+
 Portfolio versions live in portfolios/<name>/vNNN.yaml, like strategy versions.
 `plan_orders` is shared with the paper bot, so paper trading follows the same rules.
 """
@@ -20,7 +25,9 @@ from __future__ import annotations
 
 import copy
 import math
+import os
 import re
+import shutil
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +38,8 @@ import yaml
 
 from .config import read_yaml
 from . import bars, library
+from .data import TIMEZONE, load_all
+from .engine import BENCHMARK, run
 from .risk import RiskManager
 from .costs import affordable_shares, commission, fill_price, fx_fee_usd
 from .strategies import signal_for
@@ -54,6 +63,8 @@ DEFAULTS = {
     "trading": {"min_trade_eur": 300.0, "rebalance_band_pct": 20.0},
     "ranking": {"lookback": 126},          # trailing return used when slots are scarce
     "risk": {},                            # see tradebot/risk.py
+    "rotation": {},                        # {lookback: 126} = hold only the strongest, chosen monthly
+    "instruments": [],                     # its own instrument list; empty = the one in config.yaml
 }
 
 
@@ -109,7 +120,7 @@ def load(ref: str) -> dict:
     spec = with_defaults(read_yaml(path))
     spec.update(ref=ref, kind="portfolio")
     spec["strategy_specs"] = [library.load(s) for s in spec["strategies"]]
-    if not spec["strategy_specs"]:
+    if not spec["strategy_specs"] and not spec["rotation"]:
         raise ValueError(f"{ref}: no strategies")
     return spec
 
@@ -118,7 +129,7 @@ def save_version(name: str, settings: dict, notes: str = "", parent: str | None 
     """Write the next version of portfolio `name`. `settings` holds strategies, sizing, limits..."""
     if not NAME_RE.match(name):
         raise ValueError("Use lowercase letters, digits, - and _ (max 49 characters).")
-    if not settings.get("strategies"):
+    if not settings.get("strategies") and not settings.get("rotation"):
         raise ValueError("Pick at least one strategy version.")
     for s in settings["strategies"]:
         library.load(s)  # fails early on unknown versions
@@ -132,7 +143,78 @@ def save_version(name: str, settings: dict, notes: str = "", parent: str | None 
     return f"{PREFIX}{name}/v{v:03d}"
 
 
+def install_presets(presets: Path = Path("presets")) -> list[str]:
+    """Copy strategies and portfolios that came with a new version into the user's folders.
+
+    On the NAS those folders are mounted over the image's own, so new ones wouldn't show up
+    after an update. The image keeps a copy in presets/. Existing folders are never touched."""
+    added = []
+    for root in (library.ROOT, ROOT):
+        for src in sorted((presets / root.name).glob("*/")):
+            dest = root / src.name
+            if dest.exists():
+                continue
+            tmp = root / f".{src.name}.{os.getpid()}.tmp"
+            try:
+                shutil.copytree(src, tmp)
+                tmp.rename(dest)            # appears complete, also for the other container
+                added.append(str(dest))
+            except OSError as e:
+                shutil.rmtree(tmp, ignore_errors=True)
+                print(f"Could not add {dest}: {e}")
+    return added
+
+
+# -------------------------------------------------------------- instruments --
+def config_for(cfg: dict, spec: dict) -> dict:
+    """The settings a version runs with: its own instrument list, if it has one."""
+    own = spec.get("instruments") if spec.get("kind") == "portfolio" else None
+    return {**cfg, "instruments": own} if own else cfg
+
+
+def paper_config(cfg: dict) -> dict:
+    """The settings the paper bot runs with, for the version it is set to trade."""
+    return config_for(cfg, load_any(cfg["ibkr"]["strategy"]))
+
+
+def run_with_benchmark(cfg: dict, specs: list[dict], demo: bool = False, refresh: bool = False) -> list[dict]:
+    """Backtest versions next to buy & hold. Buy & hold covers the instruments the versions
+    trade when they all share one list, otherwise the main list."""
+    cfgs = [config_for(cfg, s) for s in specs]
+    every = {i["yahoo"]: i for c in [*cfgs, cfg] for i in c["instruments"]}
+    lists = {tuple(i["yahoo"] for i in c["instruments"]): c for c in cfgs}
+    bench = next(iter(lists.values())) if len(lists) == 1 else cfg
+    if bench is not cfg:                    # nothing uses the main list
+        every = {i["yahoo"]: i for i in bench["instruments"]}
+    prices, fx = load_all({**cfg, "instruments": list(every.values())}, demo=demo, refresh=refresh)
+    return [run(c, prices, fx, s) for c, s in zip([*cfgs, bench], [*specs, BENCHMARK])]
+
+
 # ------------------------------------------------------------------ signals --
+def _month_ends(dates: pd.DatetimeIndex) -> np.ndarray:
+    """True on each month's last candle. The newest candle only counts once the month is over:
+    until then nobody knows it was the last one."""
+    now = pd.Timestamp.now(tz=TIMEZONE).tz_localize(None)
+    month = dates.to_period("M")
+    return np.asarray(month != month[1:].append(pd.PeriodIndex([now.to_period("M")])))
+
+
+def strongest_signal(frames: list[pd.DataFrame], lookback: int) -> list[pd.Series]:
+    """1 for the instrument with the best return over `lookback` candles, chosen at each month
+    end and held for the next month, 0 for the others. Not yet shifted."""
+    close = pd.concat([f["Close"] for f in frames], axis=1, keys=range(len(frames))).sort_index().ffill()
+    past = close.pct_change(int(lookback), fill_method=None)[_month_ends(close.index)].dropna(how="all")
+    choice = past.idxmax(axis=1).reindex(close.index).ffill()
+    return [(choice == k).astype(float).reindex(f.index) for k, f in enumerate(frames)]
+
+
+def signals(spec: dict, frames: list[pd.DataFrame]) -> list[pd.Series]:
+    """1/0 per candle for each instrument (not yet shifted)."""
+    if spec.get("rotation"):
+        return strongest_signal(frames, spec["rotation"]["lookback"])
+    return [combined_signal(spec, df) for df in frames]
+
+
 def combined_signal(spec: dict, df: pd.DataFrame) -> pd.Series:
     """1/0 per day from the portfolio's strategies (not yet shifted)."""
     sigs = pd.concat([signal_for(s["base"], df, s["params"]) for s in spec["strategy_specs"]], axis=1)
@@ -144,11 +226,12 @@ def combined_signal(spec: dict, df: pd.DataFrame) -> pd.Series:
     return (sigs.max(axis=1) > 0).astype(float)
 
 
-def instrument_inputs(spec: dict, df: pd.DataFrame) -> pd.DataFrame:
-    """Per-candle inputs for one instrument, known at the *next* open: want, score, vol."""
+def instrument_inputs(spec: dict, df: pd.DataFrame, signal: pd.Series) -> pd.DataFrame:
+    """Per-candle inputs for one instrument, known at the *next* open: want, score, vol.
+    `signal` is its entry from signals()."""
     close = df["Close"]
     out = pd.DataFrame(index=df.index)
-    out["want"] = combined_signal(spec, df).shift(1).fillna(0.0)
+    out["want"] = signal.shift(1).fillna(0.0)
     lb = int(spec["ranking"]["lookback"])
     out["score"] = (close / close.shift(lb) - 1).shift(1)
     vl = int(spec["sizing"].get("vol_lookback", 60))
@@ -262,17 +345,17 @@ def plan_orders(spec: dict, costs: dict, venues: list[str], want, score, vol, sh
 # --------------------------------------------------------------- backtest --
 def run_book(cfg: dict, prices: dict, fx: pd.Series | None, spec: dict, start=None, end=None) -> dict:
     """Backtest a portfolio version. Same output shape as engine.run_portfolio."""
-    insts = cfg["instruments"]
+    insts = config_for(cfg, spec)["instruments"]
     costs = cfg["costs"]
     n = len(insts)
     venues = [i["venue"] for i in insts]
-    frames, inputs = [], []
+    frames = []
     for inst in insts:
         df = prices[inst["yahoo"]]
         if end is not None:
             df = df.loc[:bars.window_end(end)]
         frames.append(df)
-        inputs.append(instrument_inputs(spec, df))
+    inputs = [instrument_inputs(spec, df, s) for df, s in zip(frames, signals(spec, frames))]
     dates = sorted(set().union(*[f.index for f in frames]))
     dates = pd.DatetimeIndex(dates)
     if start is not None:

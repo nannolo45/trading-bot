@@ -65,6 +65,34 @@ strategies/sma_crossover/results.csv every backtest of every version
 - The paper bot trades one **fixed version** (Paper trading page), so experimenting
   never changes what it trades.
 
+
+## The monthly switch: stocks, bonds or gold
+
+The `stocks_bonds_gold` portfolio (Portfolio page) doesn't use the strategies below. It
+owns one fund at a time.
+
+**Rules.** At the end of each month, compare the return of the S&P 500 fund, the euro
+government bond fund and Xetra-Gold over the last 126 trading days (about six months).
+Put everything into the best one at the next open. If it's the same fund, do nothing.
+
+**Works well** when one of the three keeps rising for many months, as gold did in 2025.
+**Struggles** when the lead changes often, or after a sudden crash, because it reacts at
+the end of the month. It also holds the best of the three when all of them fall.
+
+**What the tests showed** (after costs and tax, 24 December 2026):
+
+| | Switch | Holding all three |
+| --- | --- | --- |
+| 2012 to June 2024 | 9.1% a year, worst drop 25% | 8.6%, worst drop 21% |
+| 2016 to June 2024 | 6.8% a year, worst drop 25% | 8.5%, worst drop 16% |
+| 24 Dec 2024 to 22 Dec 2026 | 18.4% a year, worst drop 17% | 8.1%, worst drop 12% |
+
+So most of its lead comes from the last two years. That is why it belongs on paper first.
+
+**On the paper account.** Press *Use for paper trading* on its Portfolio page. One order is
+about the whole account, so set *Max per order* on the Safety limits page above the
+account's value, or the order is skipped. The bot leaves other shares in the account alone.
+
 ---
 
 ## SMA crossover (`sma_crossover`)
