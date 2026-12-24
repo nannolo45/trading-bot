@@ -2,9 +2,12 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.19"
-BUILD_DATE = "2026-12-21"
+__version__ = "1.20"
+BUILD_DATE = "2026-12-24"
 CHANGES = {
+    "1.20": "Hourly candles in backtests: choose Daily or Hourly on the Backtest, Replay, Robustness, Library, "
+            "Compare and Portfolio pages. Hourly prices go back almost 3 years, and a strategy's numbers then count "
+            "hours instead of days. Paper trading stays on daily candles.",
     "1.19": "Gatekeeper tab: copy the latest card with one tap or download it (or all cards) as JSON; the AI "
             "model settings fold away; it says when the model is off.",
     "1.18": "Clearer menu: four sections (Strategies, My portfolio, Test, Bots & agents) plus Settings, with each "

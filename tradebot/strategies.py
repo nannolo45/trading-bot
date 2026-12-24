@@ -1,7 +1,9 @@
-"""Strategy functions: turn a daily price frame into a target exposure per day.
+"""Strategy functions: turn a price frame into a target exposure per candle.
 
-1 = fully invested, 0 = cash. The signal on day t uses only data up to day t's
-close; the engine trades it at day t+1's open, so there is no look-ahead.
+Lookbacks count candles: days on daily candles, hours on hourly ones.
+
+1 = fully invested, 0 = cash. The signal on candle t uses only data up to its
+close; the engine trades it at the next candle's open, so there is no look-ahead.
 
 Each function is a *base*. The versions you save in the app (strategies/<name>/vNNN.yaml)
 pick a base and its parameters. To add a new base:
@@ -50,6 +52,12 @@ def _month_end_only(daily: pd.Series) -> pd.Series:
     return daily.where(daily.index.isin(month_end)).ffill().fillna(0.0)
 
 
+def _day_end_only(signal: pd.Series) -> pd.Series:
+    """On hourly candles, only change at each day's last candle. Daily candles stay as they are."""
+    day = pd.Series(signal.index.normalize(), index=signal.index)
+    return signal.where(day != day.shift(-1)).ffill().fillna(0.0)
+
+
 # ------------------------------------------------------- trend following --
 def sma_crossover(df, fast=50, slow=200):
     close = df["Close"]
@@ -89,8 +97,10 @@ def donchian_breakout(df, entry=55, exit=20):
 def momentum(df, lookback=252, skip=0, rebalance="monthly"):
     close = df["Close"]
     trailing = close.shift(int(skip)) / close.shift(int(lookback)) - 1
-    daily = (trailing > 0).astype(float)
-    return _month_end_only(daily) if rebalance == "monthly" else daily
+    signal = (trailing > 0).astype(float)
+    if rebalance == "monthly":
+        return _month_end_only(signal)
+    return _day_end_only(signal) if rebalance == "daily" else signal
 
 
 # --------------------------------------------------------- mean reversion --
@@ -137,14 +147,15 @@ STRATEGIES = {
 }
 
 # Parameter descriptions for the app: (min, max, step, help). Strings list their choices.
+# "Days" means candles: on hourly candles, the same number counts hours.
 PARAMS = {
     "sma_crossover": {
-        "fast": (2, 250, 1, "Days in the fast moving average"),
-        "slow": (5, 400, 1, "Days in the slow moving average"),
+        "fast": (2, 2000, 1, "Days in the fast moving average"),
+        "slow": (5, 3000, 1, "Days in the slow moving average"),
     },
     "ema_crossover": {
-        "fast": (2, 250, 1, "Span of the fast exponential average"),
-        "slow": (5, 400, 1, "Span of the slow exponential average"),
+        "fast": (2, 2000, 1, "Span of the fast exponential average"),
+        "slow": (5, 3000, 1, "Span of the slow exponential average"),
     },
     "macd_trend": {
         "fast": (2, 100, 1, "Fast EMA span"),
@@ -153,24 +164,25 @@ PARAMS = {
         "require_positive": (0, 1, 1, "1 = also require MACD above zero (fewer, stronger trends)"),
     },
     "donchian_breakout": {
-        "entry": (5, 300, 1, "Buy when the close beats the highest high of this many days"),
-        "exit": (2, 200, 1, "Sell when the close drops below the lowest low of this many days"),
+        "entry": (5, 3000, 1, "Buy when the close beats the highest high of this many days"),
+        "exit": (2, 2000, 1, "Sell when the close drops below the lowest low of this many days"),
     },
     "momentum": {
-        "lookback": (20, 504, 1, "Days of past return to measure"),
-        "skip": (0, 63, 1, "Ignore the most recent days (21 = classic 12-1 momentum)"),
-        "rebalance": (["monthly", "daily"], None, None, "How often the position can change"),
+        "lookback": (5, 5000, 1, "Days of past return to measure"),
+        "skip": (0, 600, 1, "Ignore the most recent days (21 = classic 12-1 momentum)"),
+        "rebalance": (["monthly", "daily", "hourly"], None, None,
+                      "How often the position can change (hourly needs hourly candles; on daily ones it means daily)"),
     },
     "rsi_mean_reversion": {
         "period": (2, 30, 1, "RSI period"),
         "lower": (1, 50, 1, "Buy when RSI falls below this"),
         "upper": (40, 99, 1, "Sell when RSI rises above this"),
-        "trend": (0, 400, 1, "Only buy above this many days' average (0 = off)"),
+        "trend": (0, 3000, 1, "Only buy above this many days' average (0 = off)"),
     },
     "bollinger_reversion": {
         "period": (5, 100, 1, "Days for the average and the bands"),
         "num_std": (0.5, 4.0, 0.1, "Band width in standard deviations"),
-        "trend": (0, 400, 1, "Only buy above this many days' average (0 = off)"),
+        "trend": (0, 3000, 1, "Only buy above this many days' average (0 = off)"),
     },
 }
 

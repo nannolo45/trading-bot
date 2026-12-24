@@ -16,7 +16,7 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from tradebot import library
+from tradebot import bars, library
 from tradebot.data import load_all
 from tradebot.engine import BENCHMARK
 from tradebot.report import summarise
@@ -183,6 +183,22 @@ def nice(name: str) -> str:
     return BH_LABEL if name in ("buy_and_hold", "buy and hold") else name
 
 
+def with_candles(cfg: dict, size: str) -> dict:
+    """A copy of the settings for one run on daily or hourly candles. Never save this copy."""
+    return {**cfg, "backtest": {**cfg["backtest"], "candles": size}}
+
+
+def candle_choice(cfg: dict, key: str, where=st) -> dict:
+    """Daily / Hourly switch. Returns the settings to run the backtest with."""
+    size = where.radio("Candles", list(bars.NAMES), format_func=bars.NAMES.get, horizontal=True, key=key,
+                       help="Hourly prices go back almost 3 years. A strategy's numbers count candles: a lookback "
+                            "of 20 means 20 days on daily candles and 20 hours on hourly ones.")
+    if size == bars.HOURLY:
+        where.caption("Hourly: at most the last 3 years or so, and the strategy's numbers count **hours**, not days "
+                      "(a Xetra day has 9, a US day 7). Backtests only: the paper bot trades daily candles.")
+    return with_candles(cfg, size)
+
+
 def run_backtest(specs: list[dict], cfg: dict, label: str, demo: bool, refresh: bool,
                  record: bool = True) -> Path | None:
     with st.spinner("Downloading prices and running..."):
@@ -191,8 +207,9 @@ def run_backtest(specs: list[dict], cfg: dict, label: str, demo: bool, refresh: 
             results = [run_spec(cfg, prices, fx, s) for s in specs + [BENCHMARK]]
             stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
             slug = re.sub(r"[^A-Za-z0-9]+", "-", label.strip())[:40].strip("-")
-            folder = RUNS / (stamp + (f"_{slug}" if slug else "") + ("_DEMO" if demo else ""))
-            summarise(results, cfg, folder, data="demo" if demo else "yahoo", record=record)
+            folder = RUNS / (stamp + (f"_{slug}" if slug else "") +
+                             ("_hourly" if bars.size(cfg) == bars.HOURLY else "") + ("_DEMO" if demo else ""))
+            summarise(results, cfg, folder, data=bars.data_tag(cfg, demo), record=record)
             used = {**cfg, "strategies_used": [{k: s[k] for k in ("ref", "base", "params", "strategies", "sizing", "limits", "risk")
                                                if k in s} for s in specs]}
             (folder / "config_used.yaml").write_text(yaml.safe_dump(used, sort_keys=False), encoding="utf-8")
@@ -251,6 +268,10 @@ def show_run(folder: Path) -> None:
     st.subheader("Portfolio value")
     equity = pd.read_csv(folder / "equity.csv", index_col=0, parse_dates=True)
     equity.columns = [library.label(c) for c in equity.columns]
+    if bars.is_intraday(equity.index):
+        st.caption(f"Hourly candles, {equity.index[0]:%d %b %Y} to {equity.index[-1]:%d %b %Y}. "
+                   "The chart shows each day's last value; trades are listed with their hour (German time).")
+        equity = bars.daily_last(equity)
     st.altair_chart(equity_chart(equity), width="stretch")
 
     st.subheader("Results")

@@ -9,12 +9,12 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from tradebot import library, validation
+from tradebot import bars, library, validation
 from tradebot.data import load_all
 from tradebot.engine import BENCHMARK
 from tradebot.strategies import param_specs
 from tradebot.validation import METRICS
-from ui.common import RUNS, page_header
+from ui.common import RUNS, candle_choice, page_header
 
 
 def grid_inputs(base: str, current: dict, key: str) -> dict[str, list]:
@@ -85,10 +85,14 @@ def render(cfg: dict) -> None:
     vspec = library.load(f"{vname}/v{vv:03d}")
     st.caption(f"Settings: {library.plain_params(vspec['params'])}")
     vdemo = st.toggle("Demo data (synthetic, no internet)", value=False, key="val_demo")
-    data_tag = "demo" if vdemo else "yahoo"
+    cfg = candle_choice(cfg, "val_candles")
+    hourly = bars.size(cfg) == bars.HOURLY
+    data_tag = bars.data_tag(cfg, vdemo)
     check = st.radio("Check", ["Train/test split", "Parameter sweep", "Walk-forward"], horizontal=True)
     first_day = pd.Timestamp(cfg["backtest"]["start"])
     last_day = pd.Timestamp(cfg["backtest"]["end"]) if cfg["backtest"]["end"] else pd.Timestamp.today().normalize()
+    if hourly:
+        first_day = max(first_day, pd.Timestamp.today().normalize() - pd.Timedelta(days=1050))
     default_split = (first_day + (last_day - first_day) * 0.7).normalize()
 
     @st.cache_data(show_spinner=False, ttl=3600)
@@ -102,7 +106,7 @@ def render(cfg: dict) -> None:
     if check == "Train/test split":
         st.write("Tune on the **training** years, then look at the **test** years the settings never saw. "
                  "A big drop from train to test is a sign of overfitting.")
-        split = st.date_input("Test period starts", default_split, key="tt_split")
+        split = st.date_input("Test period starts", default_split, key="tt_split_h" if hourly else "tt_split")
         if st.button("Run train/test", type="primary", width="stretch"):
             with st.spinner("Running..."):
                 try:
@@ -124,7 +128,9 @@ def render(cfg: dict) -> None:
                     st.error(f"Train/test failed: {e}")
         if st.session_state.get("tt") and st.session_state["tt"][0] == vspec["ref"]:
             _, df, tag = st.session_state["tt"]
-            if tag == "demo":
+            if tag.endswith("hourly"):
+                st.caption("These results are on hourly candles.")
+            if tag.startswith("demo"):
                 st.warning("Demo data: synthetic prices, not real results.")
             v = df.loc[vspec["ref"]]
             cols = st.columns(3)
@@ -146,7 +152,7 @@ def render(cfg: dict) -> None:
         grid = grid_inputs(vspec["base"], vspec["params"], f"sw_{vspec['ref']}")
         metric = st.selectbox("Score", list(METRICS), format_func=METRICS.get, key="sw_metric")
         train_only = st.toggle("Only use the training years (keeps the test years unseen)", value=True)
-        split = st.date_input("Training years end at", default_split, key="sw_split", disabled=not train_only)
+        split = st.date_input("Training years end at", default_split, key="sw_split_h" if hourly else "sw_split", disabled=not train_only)
         n = len(validation.combos(vspec["base"], vspec["params"], grid)) if grid else 0
         st.caption(f"{n} combinations")
         if st.button("Run sweep", type="primary", width="stretch", disabled=not grid or n == 0):
@@ -174,7 +180,9 @@ def render(cfg: dict) -> None:
                     st.error(f"Sweep failed: {e}")
         if st.session_state.get("sw") and st.session_state["sw"][0] == vspec["ref"]:
             _, res, sgrid, smetric, rob, bh, tag = st.session_state["sw"]
-            if tag == "demo":
+            if tag.endswith("hourly"):
+                st.caption("These results are on hourly candles.")
+            if tag.startswith("demo"):
                 st.warning("Demo data: synthetic prices, not real results.")
             st.altair_chart(heatmap(res, sgrid, smetric, vspec["params"]), width="stretch")
             cols = st.columns(3)
@@ -206,8 +214,12 @@ def render(cfg: dict) -> None:
         grid = grid_inputs(vspec["base"], vspec["params"], f"wf_{vspec['ref']}")
         metric = st.selectbox("Tune for", list(METRICS), format_func=METRICS.get, key="wf_metric")
         c1, c2 = st.columns(2)
-        train_years = c1.number_input("Training years", 1, 10, 4, key="wf_train")
-        test_years = c2.number_input("Test years per step", 1, 5, 1, key="wf_test")
+        if hourly:  # under 3 years of data: count in months
+            train_years = c1.number_input("Training months", 3, 24, 12, key="wf_train_h") / 12
+            test_years = c2.number_input("Test months per step", 1, 12, 3, key="wf_test_h") / 12
+        else:
+            train_years = c1.number_input("Training years", 1, 10, 4, key="wf_train")
+            test_years = c2.number_input("Test years per step", 1, 5, 1, key="wf_test")
         anchored = st.toggle("Anchored (training always starts at the beginning)", value=False)
         n = len(validation.combos(vspec["base"], vspec["params"], grid)) if grid else 0
         if st.button("Run walk-forward", type="primary", width="stretch", disabled=not grid or n == 0):
@@ -224,21 +236,23 @@ def render(cfg: dict) -> None:
                 parts.append("version beat buy-and-hold" if summ["version_cagr_after_tax_pct"] > summ["buy_hold_cagr_after_tax_pct"]
                              else "version lagged buy-and-hold")
                 run = save_artifacts("walkforward", vspec["ref"], {"windows": table},
-                                     {"summary": plain(summ), "train_years": int(train_years), "test_years": int(test_years),
+                                     {"summary": plain(summ), "train_years": round(train_years, 2), "test_years": round(test_years, 2),
                                       "anchored": anchored, "metric": metric, "data": data_tag})
                 library.record_validation(vspec["ref"], "walk_forward", run, dict(
                     data=data_tag, period=f"{table['test'].iloc[0][:10]} to {table['test'].iloc[-1][-10:]}",
                     metric="cagr_after_tax_pct", in_sample=round(summ["mean_train_score"], 2),
                     out_of_sample=round(summ["version_cagr_after_tax_pct"], 2),
                     buy_hold=round(summ["buy_hold_cagr_after_tax_pct"], 2), verdict="; ".join(parts),
-                    details=f"{summ['windows']} windows, {train_years}y train / {test_years}y test; "
+                    details=f"{summ['windows']} windows, {train_years:g}y train / {test_years:g}y test; "
                             f"re-tuned {summ['tuned_cagr_after_tax_pct']:.2f}%"))
             except Exception as e:
                 bar.empty()
                 st.error(f"Walk-forward failed: {e}")
         if st.session_state.get("wf") and st.session_state["wf"][0] == vspec["ref"]:
             _, table, summ, tag = st.session_state["wf"]
-            if tag == "demo":
+            if tag.endswith("hourly"):
+                st.caption("These results are on hourly candles.")
+            if tag.startswith("demo"):
                 st.warning("Demo data: synthetic prices, not real results.")
             st.caption(f"Yearly return after tax over {summ['windows']} unseen windows ({summ['test_years']} years)")
             cols = st.columns(3)

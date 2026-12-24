@@ -30,7 +30,7 @@ import pandas as pd
 import yaml
 
 from .config import read_yaml
-from . import library
+from . import bars, library
 from .risk import RiskManager
 from .costs import affordable_shares, commission, fill_price, fx_fee_usd
 from .strategies import signal_for
@@ -145,14 +145,14 @@ def combined_signal(spec: dict, df: pd.DataFrame) -> pd.Series:
 
 
 def instrument_inputs(spec: dict, df: pd.DataFrame) -> pd.DataFrame:
-    """Per-day inputs for one instrument, known at the *next* open: want, score, vol."""
+    """Per-candle inputs for one instrument, known at the *next* open: want, score, vol."""
     close = df["Close"]
     out = pd.DataFrame(index=df.index)
     out["want"] = combined_signal(spec, df).shift(1).fillna(0.0)
     lb = int(spec["ranking"]["lookback"])
     out["score"] = (close / close.shift(lb) - 1).shift(1)
     vl = int(spec["sizing"].get("vol_lookback", 60))
-    out["vol"] = (close.pct_change().rolling(vl).std() * math.sqrt(252)).shift(1)
+    out["vol"] = (close.pct_change().rolling(vl).std() * math.sqrt(bars.per_year(df.index))).shift(1)
     return out
 
 
@@ -270,7 +270,7 @@ def run_book(cfg: dict, prices: dict, fx: pd.Series | None, spec: dict, start=No
     for inst in insts:
         df = prices[inst["yahoo"]]
         if end is not None:
-            df = df.loc[:pd.Timestamp(end)]
+            df = df.loc[:bars.window_end(end)]
         frames.append(df)
         inputs.append(instrument_inputs(spec, df))
     dates = sorted(set().union(*[f.index for f in frames]))

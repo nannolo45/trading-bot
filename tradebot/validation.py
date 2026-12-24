@@ -15,6 +15,7 @@ import math
 import numpy as np
 import pandas as pd
 
+from . import bars
 from .engine import BENCHMARK, run
 from .strategies import valid
 from .tax import yearly_tax
@@ -37,7 +38,7 @@ def evaluate(cfg: dict, prices: dict, fx, spec: dict, start=None, end=None) -> d
     years = max((eq.index[-1] - eq.index[0]).days / 365.25, 1 / 365.25)
     tax = yearly_tax(r["lots"], cfg["tax"])["tax"].sum() if len(r["lots"]) else 0.0
     after = eq.iloc[-1] - tax
-    rets = eq.pct_change().dropna()
+    rets = bars.daily_last(eq).pct_change().dropna()
     return dict(
         start=eq.index[0].date(), end=eq.index[-1].date(),
         cagr_pct=((eq.iloc[-1] / initial) ** (1 / years) - 1) * 100,
@@ -124,10 +125,10 @@ def folds(first: pd.Timestamp, last: pd.Timestamp, train_years: float, test_year
           anchored: bool = False) -> list[tuple]:
     """(train_start, train_end, test_start, test_end) windows rolling through the data."""
     out = []
-    test_start = first + pd.DateOffset(months=int(train_years * 12))
+    test_start = first + pd.DateOffset(months=round(train_years * 12))
     while test_start < last - pd.Timedelta(days=60):
-        test_end = min(test_start + pd.DateOffset(months=int(test_years * 12)) - pd.Timedelta(days=1), last)
-        train_start = first if anchored else test_start - pd.DateOffset(months=int(train_years * 12))
+        test_end = min(test_start + pd.DateOffset(months=round(test_years * 12)) - pd.Timedelta(days=1), last)
+        train_start = first if anchored else test_start - pd.DateOffset(months=round(train_years * 12))
         out.append((train_start, test_start - pd.Timedelta(days=1), test_start, test_end))
         test_start = test_end + pd.Timedelta(days=1)
     return out
@@ -145,6 +146,7 @@ def walk_forward(cfg, prices, fx, spec: dict, grid: dict[str, list], metric: str
     last = min(df.index[-1] for df in prices.values())
     if cfg["backtest"].get("start"):
         first = max(first, pd.Timestamp(cfg["backtest"]["start"]))
+    first, last = first.normalize(), last.normalize()   # windows are whole days
     windows = folds(first, last, train_years, test_years, anchored)
     if not windows:
         raise ValueError("Not enough data for one training plus one test window.")

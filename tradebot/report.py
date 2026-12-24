@@ -5,14 +5,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import library
+from . import bars, library
 from .tax import yearly_tax
 
 
 def metrics(equity: pd.Series, initial: float) -> dict:
     eq = equity.dropna()
     years = (eq.index[-1] - eq.index[0]).days / 365.25
-    rets = eq.pct_change().dropna()
+    rets = bars.daily_last(eq).pct_change().dropna()
     dd = eq / eq.cummax() - 1
     return dict(
         final_eur=round(eq.iloc[-1], 2),

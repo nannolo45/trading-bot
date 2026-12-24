@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from tradebot import library
-from ui.common import chips, page_header, run_backtest, show_run, version_table
+from ui.common import candle_choice, chips, page_header, run_backtest, show_run, version_table
 
 
 def render(cfg: dict) -> None:
@@ -19,6 +19,7 @@ def render(cfg: dict) -> None:
     name = c1.selectbox("Strategy", names, key="cmp_name")
     demo = c2.toggle("Demo data", value=False, key="cmp_demo")
     run = c3.button("Backtest all versions", type="primary", width="stretch")
+    run_cfg = candle_choice(cfg, "cmp_candles")
     vs = library.versions(name)
     paper_ref = str(cfg.get("ibkr", {}).get("strategy", ""))
     chips([(f"v{x:03d}" + (" · paper" if f"{name}/v{x:03d}" == paper_ref else ""),
@@ -32,7 +33,7 @@ def render(cfg: dict) -> None:
                "different dates or data; press Backtest all versions for a fair side-by-side run.")
 
     if run:
-        folder = run_backtest([library.load(f"{name}/v{x:03d}") for x in vs], cfg, f"{name}-compare", demo, False)
+        folder = run_backtest([library.load(f"{name}/v{x:03d}") for x in vs], run_cfg, f"{name}-compare", demo, False)
         if folder:
             st.session_state["cmp_run"] = (name, str(folder))
     last = st.session_state.get("cmp_run")
