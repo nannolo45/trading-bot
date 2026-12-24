@@ -10,14 +10,16 @@ from __future__ import annotations
 from pathlib import Path
 
 import altair as alt
+import numpy as np
 import pandas as pd
 import streamlit as st
 
-from tradebot import library
-from ui.common import every_ref, list_runs, load_any, nice, page_header, run_backtest
+from tradebot import bars, library
+from ui.common import candle_choice, every_ref, list_runs, load_any, nice, page_header, run_backtest
 from ui.common import equity_chart
 
-SPEEDS = {"1 day": 1, "1 week": 5, "1 month": 21}
+SPEEDS = {"1 day": 1, "1 week": 5, "1 month": 21}      # in trading days
+ONE_CANDLE = "1 candle"                                # only on hourly runs
 TICK_SECONDS = 0.6
 
 
@@ -45,8 +47,20 @@ def _set(**values) -> None:
         st.session_state[k] = v
 
 
-def _step(n: int, last: int) -> None:
-    st.session_state["rp_i"] = max(0, min(last, st.session_state.get("rp_i", 0) + n))
+def target(dates: pd.DatetimeIndex, i: int, speed: str, direction: int = 1) -> int:
+    """Where one step from candle i lands: the next candle, or the last candle N trading days on."""
+    if speed == ONE_CANDLE:
+        return max(0, min(len(dates) - 1, i + direction))
+    day = bars.day_numbers(dates)
+    to = day[i] + direction * SPEEDS[speed]
+    if to < 0:
+        return 0
+    return int(np.searchsorted(day, min(to, day[-1]), side="right")) - 1
+
+
+def _step(dates: pd.DatetimeIndex, direction: int) -> None:
+    now = min(int(st.session_state.get("rp_i", 0)), len(dates) - 1)
+    st.session_state["rp_i"] = target(dates, now, st.session_state.get("rp_speed", "1 week"), direction)
     st.session_state["rp_play"] = False
 
 
@@ -67,8 +81,9 @@ def prepare(cfg: dict) -> None:
     c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
     prices = c1.radio("Prices", ["Real past prices", "Simulated market (demo data)"], horizontal=True, key="rp_prices",
                       help="Simulated prices are made up, so you can watch a strategy without any download")
+    run_cfg = candle_choice(cfg, "rp_candles")
     if c2.button("Prepare replay", type="primary", width="stretch", disabled=not chosen, key="rp_prepare"):
-        folder = run_backtest([load_any(r) for r in chosen], cfg, "replay", prices.startswith("Simulated"), False,
+        folder = run_backtest([load_any(r) for r in chosen], run_cfg, "replay", prices.startswith("Simulated"), False,
                               record=False)
         if folder:
             _set(rp_run=str(folder), rp_i=0, rp_play=False)
@@ -99,39 +114,47 @@ def render(cfg: dict) -> None:
         st.warning("This run has too few days to replay.")
         return
 
+    hourly = bars.is_intraday(dates)
+    speeds = ([ONE_CANDLE] if hourly else []) + list(SPEEDS)
+    if st.session_state.get("rp_speed", "1 week") not in speeds:
+        st.session_state["rp_speed"] = "1 week"
     playing = bool(st.session_state.get("rp_play"))
     c = st.columns([1, 1, 1.4, 1, 1.6], vertical_alignment="bottom")
     c[0].button("⏮ Start", width="stretch", on_click=_set, kwargs=dict(rp_i=0, rp_play=False), key="rp_start")
-    c[1].button("◀ Back", width="stretch", on_click=_step, args=(-SPEEDS[st.session_state.get("rp_speed", "1 week")], last),
+    c[1].button("◀ Back", width="stretch", on_click=_step, args=(dates, -1),
                 key="rp_back")
     c[2].button("⏸ Pause" if playing else "▶ Play", type="primary", width="stretch", key="rp_toggle",
                 on_click=_set, kwargs=dict(rp_play=not playing))
-    c[3].button("Next ▶", width="stretch", on_click=_step, args=(SPEEDS[st.session_state.get("rp_speed", "1 week")], last),
+    c[3].button("Next ▶", width="stretch", on_click=_step, args=(dates, 1),
                 key="rp_next")
     st.session_state.setdefault("rp_speed", "1 week")
-    c[4].selectbox("Each step", list(SPEEDS), key="rp_speed")
-    step = SPEEDS[st.session_state["rp_speed"]]
+    c[4].selectbox("Each step", speeds, key="rp_speed")
+    speed = st.session_state["rp_speed"]
     st.session_state["rp_i"] = min(int(st.session_state.get("rp_i", 0)), last)
 
     @st.fragment(run_every=TICK_SECONDS if playing else None)
     def stage() -> None:
         if st.session_state.get("rp_play"):
-            st.session_state["rp_i"] = min(st.session_state["rp_i"] + step, last)
+            st.session_state["rp_i"] = target(dates, st.session_state["rp_i"], speed)
             if st.session_state["rp_i"] >= last:
                 st.session_state["rp_play"] = False
                 st.rerun()  # stops the timer and turns the button back into Play
-        st.select_slider("Day", options=list(range(last + 1)), key="rp_i",
-                         format_func=lambda k: f"{dates[k]:%a %d %b %Y}", label_visibility="collapsed")
+        if hourly:  # thousands of candles: a plain slider, without sending a label for each
+            st.slider("Candle", 0, last, key="rp_i", label_visibility="collapsed")
+        else:
+            st.select_slider("Day", options=list(range(last + 1)), key="rp_i",
+                             format_func=lambda k: f"{dates[k]:%a %d %b %Y}", label_visibility="collapsed")
         i = st.session_state["rp_i"]
         day = dates[i]
         today = equity.iloc[i]
         start = equity.iloc[0]
-        st.markdown(f"#### {day:%A %d %B %Y} · day {i + 1} of {last + 1}")
+        st.markdown(f"#### {day:%A %d %B %Y, %H:%M} · candle {i + 1:,} of {last + 1:,}" if hourly else
+                    f"#### {day:%A %d %B %Y} · day {i + 1} of {last + 1}")
         cols = st.columns(min(4, len(equity.columns)))
         for k, name in enumerate(equity.columns):
             cols[k % len(cols)].metric(name, f"€{today[name]:,.0f}",
                                        f"{(today[name] / start[name] - 1) * 100:+.1f}% since start", border=True)
-        chart = equity_chart(equity.iloc[: i + 1]).encode(
+        chart = equity_chart(bars.daily_last(equity.iloc[: i + 1])).encode(
             x=alt.X("date:T", title=None, scale=alt.Scale(domain=[dates[0].isoformat(), dates[-1].isoformat()])),
             y=alt.Y("eur:Q", title="EUR, before tax", axis=alt.Axis(format=",.0f"), scale=alt.Scale(zero=False)))
         st.altair_chart(chart, width="stretch")
@@ -140,9 +163,10 @@ def render(cfg: dict) -> None:
         so_far = trades[trades["date"] <= day] if len(trades) else trades
         with left:
             st.markdown("**Trades today**")
-            now = so_far[so_far["date"] == day] if len(so_far) else so_far
+            now = so_far[so_far["date"].dt.normalize() == day.normalize()] if len(so_far) else so_far
             if len(now):
-                st.dataframe(now[[c for c in ["strategy", "side", "instrument", "shares", "price", "currency", "reason"]
+                st.dataframe(now[[c for c in (["date"] if hourly else []) +
+                                  ["strategy", "side", "instrument", "shares", "price", "currency", "reason"]
                                   if c in now.columns]], hide_index=True, width="stretch")
             else:
                 st.caption("No trades today.")

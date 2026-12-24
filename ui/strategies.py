@@ -8,7 +8,7 @@ import streamlit as st
 import yaml
 
 from tradebot import library
-from ui.common import (chips, go_button, guide_section, page_header, param_inputs, run_backtest, show_run,
+from ui.common import (candle_choice, chips, go_button, guide_section, page_header, param_inputs, run_backtest, show_run,
                        version_table)
 
 
@@ -49,12 +49,14 @@ def overview(cfg: dict) -> None:
         if latest.get("crystallized"):
             title = "From the AI lab" + (f": {latest['notes']}" if latest.get("notes") else "")
         res = library.results(n)
+        if not res.empty and "data" in res:   # hourly runs cover other years, so they don't compare
+            res = res[~res["data"].astype(str).str.contains("hourly")]
         rows.append({"strategy": n, "what it is": title or latest["base"], "versions": len(vs),
                      "paper bot": paper_ref.split("/")[0] == n and "yes" or "",
                      "latest result €": res["final_after_tax_eur"].iloc[-1] if not res.empty and
                      "final_after_tax_eur" in res else None})
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
-        "latest result €": st.column_config.NumberColumn(format="€%,.0f", help="After tax, latest backtest")})
+        "latest result €": st.column_config.NumberColumn(format="€%,.0f", help="After tax, latest backtest on daily candles")})
 
 
 def render(cfg: dict) -> None:
@@ -95,6 +97,7 @@ def render(cfg: dict) -> None:
                 st.success(f"Saved {library.label(ref)}")
                 st.rerun()
             demo_try = st.toggle("Demo data", value=False, key=f"{key}_demo")
+            try_cfg = candle_choice(cfg, f"{key}_candles")
             try_it = st.button("Try it now (backtest without saving)", width="stretch")
         c1, c2 = st.columns(2)
         go_button(c1, "Replay day by day", "replay", help="Watch it trade one day at a time (Test > Replay)")
@@ -134,7 +137,7 @@ def render(cfg: dict) -> None:
     if try_it:
         # Unsaved tweaks run as "draft" next to the saved version; drafts are not logged.
         specs = [dict(ref=f"{name}/draft", base=spec["base"], params=params), spec] if changed else [spec]
-        folder = run_backtest(specs, cfg, f"{name}-try", demo_try, False, record=not changed)
+        folder = run_backtest(specs, try_cfg, f"{name}-try", demo_try, False, record=not changed)
         if folder:
             st.session_state["try_run"] = (name, str(folder))
     tr = st.session_state.get("try_run")

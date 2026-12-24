@@ -165,6 +165,7 @@ pip install -r requirements.txt
 
 python backtest.py                 # real data, 2015 to today
 python backtest.py --demo          # synthetic prices, no internet needed
+python backtest.py --candles 1h    # hourly candles, almost 3 years
 python -m pytest -q                # checks for the tax, fee and IBKR logic
 ```
 
@@ -221,6 +222,13 @@ data subscriptions it falls back to Yahoo prices for the signals.
 
 These are deliberate simplifications. Check the numbers that matter to you.
 
+- **Hourly candles** (`--candles 1h`, or Hourly in the app) come from Yahoo too, which
+  only keeps about the last 730 trading days. Re-downloading keeps older hours already
+  in `data_cache/`. Yahoo adjusts hourly prices for splits only, so the bot adds the
+  dividend adjustment from the daily prices. Times are German time. Lookbacks count
+  hours: a Xetra day has 9 candles and a US day 7. Signals trade at the next hour's
+  open. Volatility and Sharpe use daily values, so they compare with daily runs.
+  Paper trading, the safety limits page and the AI lab use daily candles only.
 - **Prices** are Yahoo's split- and dividend-adjusted daily bars. Dividends
   therefore appear as price gains: the model does not tax them separately and
   ignores US dividend withholding (15% with a W-8BEN, credited in Germany).

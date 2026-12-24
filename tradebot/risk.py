@@ -17,12 +17,15 @@ Settings live under `risk:` in a portfolio version (all off when 0 / missing):
 How stops are simulated on daily bars, cautiously: the stop level is fixed from
 information up to yesterday. If today's open is already below it, the position is
 sold at the open (a gap); otherwise, if today's low touches it, it is sold at the
-stop price. Slippage and fees are added as for any trade.
+stop price. On hourly candles the same check runs every hour, ATR(14) covers 14
+hours, and the kill switch's daily loss and re-arm days still count trading days. Slippage and fees are added as for any trade.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from . import bars
 
 RISK_DEFAULTS = {
     "stop_loss_pct": 0.0,
@@ -76,7 +79,7 @@ def kill_switch_check(r: dict, equity_prev: float, equity_prev2: float | None, p
 
 
 class RiskManager:
-    """Used by portfolio.run_book once per day, before the strategy's own orders."""
+    """Used by portfolio.run_book once per candle, before the strategy's own orders."""
 
     def __init__(self, spec: dict, dates, frames: list[pd.DataFrame]):
         self.r = settings(spec)
@@ -88,7 +91,9 @@ class RiskManager:
         self.entry_px = np.zeros(n)          # average entry price, instrument currency
         self.high_since = np.zeros(n)        # highest close since entry
         self.blocked = set()                 # instruments waiting for their signal to reset
-        self.killed_at = None                # day index when the kill switch fired
+        self.killed_at = None                # trading day when the kill switch fired
+        self.day = bars.day_numbers(dates)   # trading day of each candle
+        self.day_start = np.searchsorted(self.day, self.day)   # first candle of that day
         self.peak = None
         self.events = []
 
@@ -117,15 +122,16 @@ class RiskManager:
         flatten = False
         if t >= 1:
             eq_prev = equity[t - 1]
-            eq_prev2 = equity[t - 2] if t >= 2 else None
+            before = self.day_start[t - 1] - 1      # last candle of the day before the previous candle's
+            eq_prev2 = equity[before] if before >= 0 else None
             self.peak = eq_prev if self.peak is None else max(self.peak, eq_prev)
-            if self.killed_at is not None and t - self.killed_at >= int(r["rearm_days"]):
+            if self.killed_at is not None and self.day[t] - self.killed_at >= int(r["rearm_days"]):
                 self.events.append(dict(date=dates[t], instrument="", event="kill switch re-armed", detail=""))
                 self.killed_at, self.peak = None, eq_prev
             if self.killed_at is None:
                 why = kill_switch_check(r, eq_prev, eq_prev2, self.peak)
                 if why:
-                    self.killed_at = t
+                    self.killed_at = self.day[t]
                     flatten = r["kill_switch_action"] == "flatten"
                     self.events.append(dict(date=dates[t], instrument="", event="kill switch", detail=why))
         # stops

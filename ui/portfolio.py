@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from tradebot import library, portfolio
+from tradebot import bars, library, portfolio
 from tradebot.data import load_all
 from tradebot.engine import BENCHMARK, run
 from tradebot.report import summarise
@@ -29,8 +29,9 @@ def run_specs(specs: list[dict], cfg: dict, label: str, demo: bool) -> Path | No
             prices, fx = load_all(cfg, demo=demo)
             results = [run(cfg, prices, fx, s) for s in specs + [BENCHMARK]]
             slug = re.sub(r"[^A-Za-z0-9]+", "-", label)[:40].strip("-")
-            folder = common.RUNS / (datetime.now().strftime("%Y-%m-%d_%H%M%S") + f"_{slug}" + ("_DEMO" if demo else ""))
-            summarise(results, cfg, folder, data="demo" if demo else "yahoo")
+            folder = common.RUNS / (datetime.now().strftime("%Y-%m-%d_%H%M%S") + f"_{slug}" +
+                                    ("_hourly" if bars.size(cfg) == bars.HOURLY else "") + ("_DEMO" if demo else ""))
+            summarise(results, cfg, folder, data=bars.data_tag(cfg, demo))
             for r in results:
                 if "exposure" in r:
                     r["exposure"].rename("invested_share").to_csv(folder / f"exposure_{library.file_safe(r['strategy'])}.csv")
@@ -148,6 +149,7 @@ def render(cfg: dict) -> None:
 
     st.subheader("Backtest")
     demo = st.toggle("Demo data (synthetic, no internet)", value=False, key="pf_demo")
+    run_cfg = common.candle_choice(cfg, "pf_candles")
     if st.button("Run backtest", width="stretch", key="pf_run"):
         specs = [spec]
         if changed and new["strategies"]:
@@ -155,7 +157,7 @@ def render(cfg: dict) -> None:
             draft.update(ref=f"portfolio:{name}/draft", kind="portfolio",
                          strategy_specs=[library.load(s) for s in new["strategies"]])
             specs = [draft, spec]
-        folder = run_specs(specs, cfg, f"portfolio-{name}", demo)
+        folder = run_specs(specs, run_cfg, f"portfolio-{name}", demo)
         if folder:
             st.session_state["pf_last_run"] = str(folder)
     fr = st.session_state.get("pf_last_run")

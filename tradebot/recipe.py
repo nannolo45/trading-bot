@@ -41,6 +41,8 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from . import bars
+
 # ------------------------------------------------------------ market context --
 # Other instruments a recipe may refer to ({yahoo ticker: OHLC frame}). Filled by
 # data.load_all and by the paper bot after it downloads its bars.
@@ -117,7 +119,7 @@ INDICATORS: dict[str, tuple[Callable, dict, str]] = {
     "momentum": (lambda df, s, lookback=252, skip=21: (s.shift(int(skip)) / s.shift(_p(lookback)) - 1) * 100,
                  {"lookback": (252, "days"), "skip": (21, "most recent days ignored")},
                  "Return from `lookback` to `skip` days ago, % (12-1 momentum)"),
-    "volatility": (lambda df, s, period=20: s.pct_change().rolling(_p(period)).std() * math.sqrt(252) * 100,
+    "volatility": (lambda df, s, period=20: s.pct_change().rolling(_p(period)).std() * math.sqrt(bars.per_year(s.index)) * 100,
                    {"period": (20, "days")}, "Annualised volatility of daily returns, %"),
     "zscore": (lambda df, s, period=20: (s - s.rolling(_p(period)).mean()) / s.rolling(_p(period)).std(),
                {"period": (20, "days")}, "Distance from the N-day mean in standard deviations"),
@@ -126,8 +128,8 @@ INDICATORS: dict[str, tuple[Callable, dict, str]] = {
     "day_of_week": (lambda df, s: pd.Series(df.index.dayofweek, index=df.index, dtype=float), {}, "0 = Monday"),
     "month": (lambda df, s: pd.Series(df.index.month, index=df.index, dtype=float), {}, "1-12"),
     "day_of_month": (lambda df, s: pd.Series(df.index.day, index=df.index, dtype=float), {}, "1-31"),
-    "trading_day_of_month": (lambda df, s: pd.Series(df.groupby(df.index.to_period("M")).cumcount().to_numpy() + 1,
-                                                     index=df.index, dtype=float), {}, "1 = first trading day of the month"),
+    "trading_day_of_month": (lambda df, s: pd.Series(df.index.normalize(), index=df.index).groupby(df.index.to_period("M"))
+                             .rank(method="dense").astype(float), {}, "1 = first trading day of the month"),
 }
 
 PRICE_NAMES = ("open", "high", "low", "close")

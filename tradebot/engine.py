@@ -1,8 +1,8 @@
-"""A small, transparent daily backtester.
+"""A small, transparent backtester for daily or hourly candles.
 
 Each instrument is a sleeve with its own euro cash. The sleeve is either fully
-invested (whole shares) or in cash. Signals from day t's close are traded at day
-t+1's open with slippage and IBKR fees. US trades convert EUR<->USD at the day's
+invested (whole shares) or in cash. Signals from candle t's close are traded at
+the next candle's open (the next day, or the next hour) with slippage and IBKR fees. US trades convert EUR<->USD at the
 EURUSD rate and pay the FX conversion fee. Every round trip is one tax lot in EUR,
 using the exchange rate on the buy date and on the sell date, as German tax law does.
 """
@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from . import bars
 from .costs import affordable_shares, commission, fill_price, fx_fee_usd
 from .strategies import signal_for
 
@@ -34,7 +35,7 @@ def run_sleeve(inst: dict, df: pd.DataFrame, fx: pd.Series | None, strategy: str
     venue = inst["venue"]
     is_usd = venue == "US"
     if end is not None:
-        df = df.loc[:pd.Timestamp(end)]
+        df = df.loc[:bars.window_end(end)]
     target = signal_for(strategy, df, params).shift(1).fillna(0.0)  # trade the next open
     if start is not None:
         df = df.loc[pd.Timestamp(start):]

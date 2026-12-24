@@ -148,3 +148,36 @@ def test_holdings_overview(tmp_path, monkeypatch):
     assert len(at.dataframe) == 2
     next(b for b in at.button if b.label == "Paper bot settings").click().run()
     assert at.sidebar.radio(key="section").value == "bots"
+
+
+@pytest.mark.parametrize("page", ["backtest", "replay", "portfolio", "validate"])
+def test_hourly_candles(tmp_path, monkeypatch, page):
+    before = Path("config.yaml").read_text()
+    at = goto(_app(tmp_path, monkeypatch, 120), page)
+    candles, demo, button = {"backtest": ("bt_candles", "demo_main", "Run backtest"),
+                             "replay": ("rp_candles", None, "Prepare replay"),
+                             "portfolio": ("pf_candles", "pf_demo", "Run backtest"),
+                             "validate": ("val_candles", "val_demo", "Run walk-forward")}[page]
+    at.radio(key=candles).set_value("1h").run()
+    if demo:
+        at.toggle(key=demo).set_value(True).run()
+    else:
+        at.radio(key="rp_prices").set_value("Simulated market (demo data)").run()
+    if page == "validate":
+        next(s for s in at.selectbox if s.key == "val_name").set_value("sma_crossover").run()
+        next(r for r in at.radio if r.label == "Check").set_value("Walk-forward").run()
+    next(b for b in at.button if b.label == button).click().run()
+    assert not at.exception, at.exception
+    assert not at.error, [e.value for e in at.error]
+    assert (tmp_path / "config.yaml").read_text() == before       # paper trading stays on daily candles
+    if page == "validate":
+        assert "demo hourly" in (tmp_path / "strategies" / "sma_crossover" / "validation.csv").read_text()
+    else:
+        assert list((tmp_path / "runs").glob("*_hourly_DEMO"))
+    if page == "replay":
+        at.selectbox(key="rp_speed").set_value("1 candle").run()
+        next(b for b in at.button if b.key == "rp_next").click().run()
+        assert any("candle 2 of" in m.value for m in at.markdown)
+        at.selectbox(key="rp_speed").set_value("1 week").run()
+        next(b for b in at.button if b.key == "rp_next").click().run()
+        assert not at.exception and at.metric

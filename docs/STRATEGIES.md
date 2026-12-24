@@ -163,6 +163,20 @@ few large winners.
 **Things to try.** 20/10 (faster, more trades) or 100/50 (slower). The exit window
 matters as much as the entry one.
 
+## Daily or hourly candles
+
+Backtests use daily candles unless you choose **Hourly**. The rules stay the same, but
+every number counts candles, so on hourly candles a 20-candle average covers 20 trading
+hours: about two Xetra days (9 candles each) or three US days (7 each). To keep the same
+time span, multiply a daily setting by 9 for Xetra or 7 for US shares.
+
+- Hourly prices go back almost 3 years. That is one market phase, so trust it less than
+  a daily backtest over ten years.
+- Shorter candles usually mean more trades, and every trade pays a fee and slippage.
+  Compare the Fees column before the return.
+- The paper bot trades daily candles. A version tuned on hours would read its numbers as
+  days there, so don't pick one for paper trading.
+
 ## Momentum (`momentum`)
 
 **Idea.** Time-series momentum: an asset that has risen over the past year tends to
@@ -181,7 +195,7 @@ short-term reversal that often follows sharp moves.
 | --- | --- | --- |
 | `lookback` | 252 | days of past return (252 ≈ one year) |
 | `skip` | 21 | most recent days ignored (21 ≈ one month) |
-| `rebalance` | monthly | `monthly` or `daily` |
+| `rebalance` | monthly | `monthly`, `daily` or `hourly` (hourly candles only) |
 
 **Works well** at sitting out long bear markets while trading rarely, which suits
 German tax. **Struggles** at sharp V-shaped turns: it exits after the fall and
