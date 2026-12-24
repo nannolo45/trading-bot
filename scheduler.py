@@ -5,7 +5,8 @@ Every weekday, German time:
 - at ibkr.schedule_time (08:30): plan the day's orders. They are only sent if
   ibkr.auto_execute is true; otherwise a preview is logged.
 - at ibkr.snapshot_time (22:30): save the paper account's value, positions and fills,
-  compare them with the shadow backtest, and send the daily summary.
+  compare them with the shadow backtest, send the daily summary and, if an access key was
+  saved on the Share page, send the numbers to a private GitHub repository (tradebot/share.py).
 - at gatekeeper.time (08:15), if gatekeeper.shadow is on (default): log the gatekeeper's
   situation card and its rule decision (tradebot/gatekeeper.py). Shadow mode: it changes
   nothing, and this job runs even while paper trading is off.
@@ -22,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from tradebot import alerts, gatekeeper, paper_tracking, portfolio
+from tradebot import alerts, gatekeeper, paper_tracking, portfolio, share
 from tradebot.config import load_config
 from tradebot.data import load_all
 from tradebot.ibkr import run_paper
@@ -57,6 +58,7 @@ def morning(cfg: dict) -> None:
 
 
 def evening(cfg: dict) -> None:
+    report = None
     try:
         snap = paper_tracking.snapshot(cfg)
         prices, fx = load_all(portfolio.paper_config(cfg), refresh=True)
@@ -78,6 +80,19 @@ def evening(cfg: dict) -> None:
     except Exception as e:
         log("evening snapshot", f"Error: {e}\n{traceback.format_exc()}")
         alerts.send(cfg, "errors", "Snapshot error", f"{type(e).__name__}: {e}")
+    share_numbers(cfg, report)
+
+
+def share_numbers(cfg: dict, report: dict | None) -> None:
+    """Send the numbers to the private repository, also after a failed snapshot: the log says why."""
+    if not share.has_key():
+        return
+    try:
+        log("share", f"Sent to {share.send(cfg, report)}")
+    except Exception as e:  # never let this stop the scheduler
+        why = str(e) if isinstance(e, share.ShareError) else type(e).__name__
+        log("share", f"Not sent: {why}")
+        alerts.send(cfg, "errors", "Numbers not sent to GitHub", why)
 
 
 def gatekeeper_shadow(cfg: dict) -> None:

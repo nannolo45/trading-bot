@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.24"
+__version__ = "1.25"
 BUILD_DATE = "2026-12-24"
 CHANGES = {
+    "1.25": "New page Bots & agents > Share with Claude: sends the paper account's numbers to a private GitHub "
+            "repository every weekday evening, so the weekly check can use real fills. Off until you add a key.",
     "1.24": "New portfolio steady_trend_stocks: each month it holds the ten S&P 500 stocks that rose most steadily, "
             "or cash while the index is below its 200-day average. Made for following on the paper account.",
     "1.23": "Fix: monthly strategies (momentum, and lab recipes that rebalance monthly) now change only at the end "
