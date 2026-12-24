@@ -65,9 +65,26 @@ def rearm_kill_switch() -> None:
 
 
 # ----------------------------------------------------------------- market --
-def _history(ib, contract, inst: dict) -> pd.DataFrame:
+def _contract(ib, inst: dict):
+    """The IBKR contract for an instrument. On Xetra, IBKR lists shares under the exchange code
+    IBIS and funds under IBIS2, so the other code is tried when the first isn't known."""
+    from ib_async import Stock
+
+    first = inst["ibkr"]["exchange"]
+    for exchange in [first, *({"IBIS": ["IBIS2"], "IBIS2": ["IBIS"]}.get(first, []))]:
+        c = Stock(**{**inst["ibkr"], "exchange": exchange})
+        ib.qualifyContracts(c)
+        if c.conId:
+            return c
+    raise SystemExit(f"Not trading: IBKR doesn't know {inst['name']} ({inst['ibkr']['symbol']}, {first}). "
+                     "Check its symbol.")
+
+
+def _history(ib, contract, inst: dict, dividends: bool = False) -> pd.DataFrame:
+    """Two years of daily candles. `dividends` adds dividends back, as Yahoo's prices do: needed
+    to compare a fund that pays them out with one that doesn't."""
     bars = ib.reqHistoricalData(contract, endDateTime="", durationStr="2 Y",
-                                barSizeSetting="1 day", whatToShow="TRADES", useRTH=True)
+                                barSizeSetting="1 day", whatToShow="ADJUSTED_LAST" if dividends else "TRADES", useRTH=True)
     if bars:
         return pd.DataFrame([dict(Open=b.open, High=b.high, Low=b.low, Close=b.close) for b in bars],
                             index=pd.to_datetime([b.date for b in bars]))
@@ -108,10 +125,11 @@ def _portfolio_orders(cfg, spec, frames, held, eurusd, cash_eur, state, kill_rea
     insts = cfg["instruments"]
     n = len(insts)
     want, score, vol = np.zeros(n), np.zeros(n), np.zeros(n)
+    sigs = portfolio.signals(spec, frames)
     for i, df in enumerate(frames):
-        x = portfolio.instrument_inputs(spec, df)
+        x = portfolio.instrument_inputs(spec, df, sigs[i])
         # inputs are shifted by one day for the backtest; for tomorrow's open use today's values
-        want[i] = portfolio.combined_signal(spec, df).iloc[-1]
+        want[i] = sigs[i].iloc[-1]
         lb = int(spec["ranking"]["lookback"])
         score[i] = df["Close"].iloc[-1] / df["Close"].iloc[-1 - lb] - 1 if len(df) > lb else np.nan
         vol[i] = x["vol"].shift(-1).iloc[-2] if len(x) > 1 else np.nan
@@ -138,11 +156,13 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
     if int(icfg["port"]) in LIVE_PORTS:
         raise SystemExit(f"Port {icfg['port']} is a LIVE trading port. This tool only trades paper accounts.")
     limits = {**ORDER_DEFAULTS, **(icfg.get("orders") or {})}
-    mismatch = library.instrument_mismatch(portfolio.load_any(icfg["strategy"]), cfg["instruments"])
+    spec = portfolio.load_any(icfg["strategy"])
+    cfg = portfolio.config_for(cfg, spec)          # a portfolio may bring its own instruments
+    mismatch = library.instrument_mismatch(spec, cfg["instruments"])
     if mismatch:
         raise SystemExit("Not trading: " + mismatch)
 
-    from ib_async import IB, LimitOrder, Stock, StopOrder
+    from ib_async import IB, LimitOrder, StopOrder
 
     ib = IB()
     ib.connect(icfg["host"], int(icfg["port"]), clientId=int(icfg["client_id"]), readonly=not execute)
@@ -161,21 +181,22 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
             print(f"Note: account base currency is {base_ccy}; sizing assumes EUR.")
         eurusd = _eurusd(ib)
         insts = cfg["instruments"]
-        contracts = []
-        for inst in insts:
-            c = Stock(**inst["ibkr"])
-            ib.qualifyContracts(c)
-            contracts.append(c)
+        contracts = [_contract(ib, inst) for inst in insts]
         positions = {p.contract.conId: p for p in ib.positions(account)}
         held = {inst["name"]: int(positions[c.conId].position) if c.conId in positions else 0
                 for inst, c in zip(insts, contracts)}
         avg_cost = {inst["name"]: float(positions[c.conId].avgCost) if c.conId in positions else 0.0
                     for inst, c in zip(insts, contracts)}
-        frames = [_history(ib, c, inst) for inst, c in zip(insts, contracts)]
+        others = [p.contract.symbol for p in positions.values()
+                  if p.position and p.contract.conId not in {c.conId for c in contracts}]
+        if others:
+            result["not_managed"] = others
+            print(f"  Also in the account, but not part of {icfg['strategy']}: {', '.join(others)}. "
+                  "The bot leaves them alone; sell them yourself to free the money.")
+        frames = [_history(ib, c, inst, dividends=bool(spec.get("rotation"))) for inst, c in zip(insts, contracts)]
         from .recipe import set_market  # recipes may refer to other instruments
         set_market({inst["yahoo"]: df for inst, df in zip(insts, frames)})
 
-        spec = portfolio.load_any(icfg["strategy"])
         is_pf = spec.get("kind") == "portfolio"
         state = load_state()
         r = risk.settings(spec) if is_pf else risk.RISK_DEFAULTS
@@ -189,8 +210,8 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
                 state["blocked"].append(name)
                 result.setdefault("stopped_out", []).append(name)
         if is_pf:
-            for inst, df in zip(insts, frames):
-                if inst["name"] in state["blocked"] and portfolio.combined_signal(spec, df).iloc[-1] == 0:
+            for inst, sig in zip(insts, portfolio.signals(spec, frames)):
+                if inst["name"] in state["blocked"] and sig.iloc[-1] == 0:
                     state["blocked"].remove(inst["name"])
 
         # kill switch
@@ -221,7 +242,8 @@ def run_paper(cfg: dict, execute: bool = False) -> dict:
             plan = _strategy_orders(cfg, spec, frames, held, eurusd, nlv, float(icfg.get("capital_fraction", 1.0)))
 
         sent = 0
-        for p, contract in zip(plan, contracts):
+        # sells first, so their money is on its way before the buys
+        for p, contract in sorted(zip(plan, contracts), key=lambda x: x[0]["target"] >= x[0]["held"]):
             inst, delta = p["inst"], p["target"] - p["held"]
             print(f"  {inst['name']:<40} signal={'IN ' if p['want'] > 0 else 'OUT'} "
                   f"held={p['held']:>6} target={p['target']:>6} order={delta:+d}")

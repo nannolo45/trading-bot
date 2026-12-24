@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from tradebot import alerts, gatekeeper, paper_tracking
+from tradebot import alerts, gatekeeper, paper_tracking, portfolio
 from tradebot.config import load_config
 from tradebot.data import load_all
 from tradebot.ibkr import run_paper
@@ -59,7 +59,7 @@ def morning(cfg: dict) -> None:
 def evening(cfg: dict) -> None:
     try:
         snap = paper_tracking.snapshot(cfg)
-        prices, fx = load_all(cfg, refresh=True)
+        prices, fx = load_all(portfolio.paper_config(cfg), refresh=True)
         report = paper_tracking.compare(cfg, prices, fx)
         text = f"Snapshot: €{snap['nlv_eur']:,.2f}, {snap['positions']} positions, {snap['new_fills']} fills"
         if report:
@@ -97,6 +97,7 @@ def gatekeeper_shadow(cfg: dict) -> None:
 
 def main() -> None:
     done = set()
+    portfolio.install_presets()
     print("Scheduler started", flush=True)
     while True:
         now = datetime.now(TZ)

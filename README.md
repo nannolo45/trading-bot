@@ -18,6 +18,10 @@ It is a learning and research tool, not financial or tax advice.
   results logged in `strategies/<name>/results.csv`.
   [docs/STRATEGIES.md](docs/STRATEGIES.md) explains each strategy (also in the app's
   Guide page).
+- **Monthly switch:** the `stocks_bonds_gold` portfolio holds one fund at a time, the
+  strongest of the S&P 500 fund, euro government bonds and gold over six months, and
+  chooses again each month. It brings its own three funds, so your instrument list stays
+  as it is. See [docs/STRATEGIES.md](docs/STRATEGIES.md).
 - **Portfolios:** all instruments share one account, like at IBKR. A portfolio
   version (`portfolios/<name>/vNNN.yaml`) picks one or more strategy versions, a
   sizing method (equal weight by default, fixed amount, or inverse volatility), a

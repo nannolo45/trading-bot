@@ -17,21 +17,9 @@ import streamlit as st
 import yaml
 
 from tradebot import bars, library
-from tradebot.data import load_all
-from tradebot.engine import BENCHMARK
+from tradebot.portfolio import every_ref, load_any, run_with_benchmark  # noqa: F401 - pages import these from here
 from tradebot.report import summarise
 from tradebot.strategies import param_specs
-
-# Portfolio support comes from tradebot/portfolio.py and engine.run (portfolio thread).
-# Fall back to plain strategies while those modules are not there.
-try:
-    from tradebot.engine import run as run_spec
-except ImportError:  # older engine
-    from tradebot.engine import run_portfolio as run_spec
-try:
-    from tradebot.portfolio import every_ref, load_any
-except ImportError:
-    every_ref, load_any = library.all_refs, library.load
 
 CONFIG = Path("config.yaml")
 CONFIG_HISTORY = Path("config_history")
@@ -203,14 +191,13 @@ def run_backtest(specs: list[dict], cfg: dict, label: str, demo: bool, refresh: 
                  record: bool = True) -> Path | None:
     with st.spinner("Downloading prices and running..."):
         try:
-            prices, fx = load_all(cfg, demo=demo, refresh=refresh)
-            results = [run_spec(cfg, prices, fx, s) for s in specs + [BENCHMARK]]
+            results = run_with_benchmark(cfg, specs, demo=demo, refresh=refresh)
             stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
             slug = re.sub(r"[^A-Za-z0-9]+", "-", label.strip())[:40].strip("-")
             folder = RUNS / (stamp + (f"_{slug}" if slug else "") +
                              ("_hourly" if bars.size(cfg) == bars.HOURLY else "") + ("_DEMO" if demo else ""))
             summarise(results, cfg, folder, data=bars.data_tag(cfg, demo), record=record)
-            used = {**cfg, "strategies_used": [{k: s[k] for k in ("ref", "base", "params", "strategies", "sizing", "limits", "risk")
+            used = {**cfg, "strategies_used": [{k: s[k] for k in ("ref", "base", "params", "strategies", "sizing", "limits", "risk", "rotation", "instruments")
                                                if k in s} for s in specs]}
             (folder / "config_used.yaml").write_text(yaml.safe_dump(used, sort_keys=False), encoding="utf-8")
             return folder

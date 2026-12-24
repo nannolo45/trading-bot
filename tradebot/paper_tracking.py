@@ -42,6 +42,7 @@ def _append(path: Path, rows: pd.DataFrame, key: list[str]) -> pd.DataFrame:
 
 def snapshot(cfg: dict, ib=None) -> dict:
     """Save today's account value, positions and new fills. `ib` may be an open connection."""
+    cfg = portfolio.paper_config(cfg)
     icfg = cfg["ibkr"]
     own = ib is None
     if own:
@@ -89,7 +90,9 @@ def snapshot(cfg: dict, ib=None) -> dict:
 
 
 def compare(cfg: dict, prices: dict, fx) -> dict | None:
-    """Shadow backtest since the first snapshot, and the differences. None without data."""
+    """Shadow backtest since the first snapshot, and the differences. None without data.
+    `prices` must cover portfolio.paper_config(cfg)["instruments"]."""
+    cfg = portfolio.paper_config(cfg)
     eq_path = PAPER / "equity.csv"
     if not eq_path.exists():
         return None

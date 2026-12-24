@@ -68,7 +68,7 @@ def render(cfg: dict) -> None:
     if st.button("Compare", width="stretch", key="rk_run"):
         with st.spinner("Running..."):
             try:
-                prices, fx = load_all(cfg, demo=demo)
+                prices, fx = load_all(portfolio.config_for(cfg, spec), demo=demo)
                 a = run(cfg, prices, fx, {**spec, "risk": new})
                 b = run(cfg, prices, fx, {**spec, "risk": {}})
                 initial = cfg["backtest"]["initial_cash_eur"]

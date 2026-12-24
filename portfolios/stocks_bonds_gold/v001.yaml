@@ -1,0 +1,30 @@
+name: stocks_bonds_gold
+version: 1
+parent: null
+created: 2026-12-24 01:40
+notes: Once a month, moves everything into whichever did best over the last six months (126 trading
+  days) - the S&P 500 fund, euro government bonds or gold.
+strategies: []
+rotation: {lookback: 126}
+instruments:
+- name: iShares Core S&P 500 UCITS ETF (Acc)
+  yahoo: SXR8.DE
+  kind: equity_etf
+  venue: XETRA
+  ibkr: {symbol: SXR8, exchange: IBIS2, currency: EUR}
+- name: iShares Core Euro Government Bond UCITS ETF
+  yahoo: EUNH.DE
+  kind: bond_etf
+  venue: XETRA
+  ibkr: {symbol: EUNH, exchange: IBIS2, currency: EUR}
+- name: Xetra-Gold
+  yahoo: 4GLD.DE
+  kind: gold_etc
+  venue: XETRA
+  ibkr: {symbol: 4GLD, exchange: IBIS2, currency: EUR}
+limits:
+  max_invested_pct: 99.0
+  max_position_pct: 100.0
+  max_positions: 1
+  min_cash_eur: 0.0
+risk: {}

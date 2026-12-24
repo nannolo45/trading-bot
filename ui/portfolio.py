@@ -10,8 +10,6 @@ import streamlit as st
 import yaml
 
 from tradebot import bars, library, portfolio
-from tradebot.data import load_all
-from tradebot.engine import BENCHMARK, run
 from tradebot.report import summarise
 from ui import common
 
@@ -26,8 +24,7 @@ def run_specs(specs: list[dict], cfg: dict, label: str, demo: bool) -> Path | No
     """Backtest portfolio (or strategy) specs plus buy & hold and save a run folder."""
     with st.spinner("Downloading prices and running..."):
         try:
-            prices, fx = load_all(cfg, demo=demo)
-            results = [run(cfg, prices, fx, s) for s in specs + [BENCHMARK]]
+            results = portfolio.run_with_benchmark(cfg, specs, demo=demo)
             slug = re.sub(r"[^A-Za-z0-9]+", "-", label)[:40].strip("-")
             folder = common.RUNS / (datetime.now().strftime("%Y-%m-%d_%H%M%S") + f"_{slug}" +
                                     ("_hourly" if bars.size(cfg) == bars.HOURLY else "") + ("_DEMO" if demo else ""))
@@ -58,7 +55,20 @@ def pick_version(key: str) -> dict | None:
     return portfolio.load(f"{name}/v{v:03d}")
 
 
+def switch_form(spec: dict, key: str) -> dict:
+    """A monthly switch has one setting: how far back it looks to find the strongest fund."""
+    st.markdown("**Holds one of these at a time, whichever did best**")
+    st.markdown("\n".join(f"- {i['name']}" for i in spec["instruments"]))
+    s = {k: spec[k] for k in portfolio.DEFAULTS}
+    s["rotation"] = dict(spec["rotation"], lookback=int(st.number_input(
+        "Compare the last (trading days)", 20, 504, int(spec["rotation"]["lookback"]), key=f"{key}_look",
+        help="126 trading days are about six months. It chooses again at the end of each month.")))
+    return s
+
+
 def settings_form(spec: dict, key: str) -> dict:
+    if spec["rotation"]:
+        return switch_form(spec, key)
     s = {}
     s["strategies"] = st.multiselect("Strategy versions", library.all_refs(), default=spec["strategies"],
                                      format_func=library.label, key=f"{key}_strats",
@@ -135,6 +145,9 @@ def render(cfg: dict) -> None:
     if c2.button("Use for paper trading", width="stretch", help="The paper bot trades this exact version"):
         common.save_config({**cfg, "ibkr": {**cfg["ibkr"], "strategy": spec["ref"]}})
         st.success(f"Paper trading now uses {library.label(spec['ref'])}")
+    if spec["rotation"]:
+        st.caption("On the paper account, one order is about the whole account. Orders above \"Max per order\" "
+                   "are skipped, so set that limit above the account's value (Bots & agents > Safety limits).")
     with st.expander("Save as a new portfolio"):
         new_name = st.text_input("Name", placeholder=f"{name}_2", key=f"pfnew_{spec['ref']}")
         if st.button("Create portfolio"):
@@ -152,7 +165,7 @@ def render(cfg: dict) -> None:
     run_cfg = common.candle_choice(cfg, "pf_candles")
     if st.button("Run backtest", width="stretch", key="pf_run"):
         specs = [spec]
-        if changed and new["strategies"]:
+        if changed and (new["strategies"] or new.get("rotation")):
             draft = portfolio.with_defaults(new)
             draft.update(ref=f"portfolio:{name}/draft", kind="portfolio",
                          strategy_specs=[library.load(s) for s in new["strategies"]])
@@ -172,7 +185,8 @@ def render(cfg: dict) -> None:
     st.subheader("Versions and results")
     rows = [portfolio.load(f"{name}/v{x:03d}") for x in portfolio.versions(name)]
     st.dataframe(pd.DataFrame([dict(version=r["version"], created=r.get("created"), notes=r.get("notes"),
-                                    strategies=", ".join(r["strategies"]), sizing=r["sizing"]["method"],
+                                    strategies=", ".join(r["strategies"]) or
+                                    f"monthly switch, {r['rotation']['lookback']} days", sizing=r["sizing"]["method"],
                                     invested=r["limits"]["max_invested_pct"], per_position=r["limits"]["max_position_pct"],
                                     risk="on" if any((r.get("risk") or {}).values()) else "off") for r in rows]),
                  hide_index=True, width="stretch")

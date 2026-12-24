@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from tradebot import library, paper_tracking
+from tradebot import library, paper_tracking, portfolio
 from tradebot.data import load_all
 from ui import common
 
@@ -23,7 +23,7 @@ def _compare(cfg_yaml: str, demo: bool, stamp: tuple) -> dict | None:
     """The shadow backtest behind this page, kept until something it depends on changes
     instead of being run again on every click."""
     cfg = yaml.safe_load(cfg_yaml)
-    prices, fx = load_all(cfg, demo=demo)
+    prices, fx = load_all(portfolio.paper_config(cfg), demo=demo)
     return paper_tracking.compare(cfg, prices, fx)
 
 

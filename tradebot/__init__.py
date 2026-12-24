@@ -2,9 +2,12 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.21"
+__version__ = "1.22"
 BUILD_DATE = "2026-12-24"
 CHANGES = {
+    "1.22": "New portfolio stocks_bonds_gold: each month it moves everything into whichever did best over six "
+            "months, the S&P 500 fund, euro government bonds or gold. Backtest it, replay it or put it on the "
+            "paper account; it brings its own three funds. New strategies and portfolios now arrive with updates.",
     "1.21": "AI lab: agents are now told to invent original ideas and mix rules by market situation, not only "
             "retune known strategies. The promotion checks stay the same.",
     "1.20": "Hourly candles in backtests: choose Daily or Hourly on the Backtest, Replay, Robustness, Library, "

@@ -64,13 +64,13 @@ def settings(cfg: dict) -> dict:
 
 
 # ------------------------------------------------------------------ signals --
-def _signal(spec: dict, df: pd.DataFrame) -> pd.Series:
-    """1/0 per day (not shifted) for a strategy version or a portfolio."""
+def _signals(spec: dict, prices: dict) -> dict:
+    """{ticker: 1/0 per day (not shifted)} for a strategy version or a portfolio."""
     if spec.get("kind") == "portfolio":
-        from .portfolio import combined_signal
-        return combined_signal(spec, df).fillna(0.0)
+        from .portfolio import signals
+        return {t: s.fillna(0.0) for t, s in zip(prices, signals(spec, list(prices.values())))}
     from .strategies import signal_for
-    return signal_for(spec["base"], df, spec["params"]).fillna(0.0)
+    return {t: signal_for(spec["base"], df, spec["params"]).fillna(0.0) for t, df in prices.items()}
 
 
 def _r(x, n=2):
@@ -125,7 +125,7 @@ def situation_card(cfg: dict, prices: dict, spec: dict, asof=None, sigs: dict | 
                    account: dict | None = None) -> dict:
     """Everything the gatekeeper knows on day `asof` (default: the last day), from data up to
     that day's close only. `account` adds paper-account facts when there are any."""
-    sigs = sigs or {t: _signal(spec, df) for t, df in prices.items()}
+    sigs = sigs or _signals(spec, prices)
     asof = pd.Timestamp(asof) if asof is not None else min(df.index[-1] for df in prices.values())
     i_by = {t: int(df.index.searchsorted(asof, side="right")) - 1 for t, df in prices.items()}
     names = {i["yahoo"]: i["name"] for i in cfg.get("instruments", [])}
@@ -225,11 +225,12 @@ def remember_tracking(report: dict) -> None:
 def shadow_day(cfg: dict, prices: dict | None = None, spec: dict | None = None) -> dict:
     """Build today's card for the pinned paper strategy, decide with the rules, and append
     both to paper/gatekeeper/decisions.jsonl. Changes no order and no setting."""
-    from .portfolio import load_any
+    from .portfolio import config_for, load_any
+    spec = spec or load_any(cfg["ibkr"]["strategy"])
+    cfg = config_for(cfg, spec)
     if prices is None:
         from .data import load_all
         prices, _ = load_all(cfg, refresh=True)
-    spec = spec or load_any(cfg["ibkr"]["strategy"])
     card = situation_card(cfg, prices, spec, account=_account_facts(cfg))
     deciders = {"rules": rule_baseline(card, cfg)}
     from . import gatekeeper_model
@@ -279,7 +280,7 @@ def replay(cfg: dict, prices: dict, spec: dict, end=None, horizon: int | None = 
     cost = float(st["switch_cost_pct"]) / 100
     if end is not None:
         prices = {t: df.loc[:pd.Timestamp(end)] for t, df in prices.items()}
-    sigs = {t: _signal(spec, df) for t, df in prices.items()}
+    sigs = _signals(spec, prices)
     common = sorted(set.intersection(*[set(df.index) for df in prices.values()]))
     rows = []
     for d in common[260: len(common) - horizon - 2: step]:

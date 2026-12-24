@@ -18,6 +18,7 @@ import threading
 import streamlit as st
 
 import tradebot
+from tradebot import portfolio
 from tradebot.config import load_config
 from ui import common, nav
 
@@ -92,7 +93,14 @@ def _autostart_lab_server() -> bool:
     return True
 
 
+@st.cache_resource
+def _install_presets() -> list[str]:
+    """Once per app process: add strategies and portfolios that came with this version."""
+    return portfolio.install_presets()
+
+
 _autostart_lab_server()
+_install_presets()
 
 module = load_page(page)
 if isinstance(module, Exception):
