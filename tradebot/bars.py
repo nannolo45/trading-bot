@@ -12,6 +12,7 @@ import pandas as pd
 DAILY, HOURLY = "1d", "1h"
 NAMES = {DAILY: "Daily", HOURLY: "Hourly"}
 TRADING_DAYS = 252
+TIMEZONE = "Europe/Berlin"       # hourly candles are stamped in German time
 
 
 def size(cfg: dict) -> str:
@@ -53,3 +54,11 @@ def window_end(end) -> pd.Timestamp:
     """An end given as a date includes that whole day, not only its midnight."""
     end = pd.Timestamp(end)
     return end + pd.Timedelta(days=1) - pd.Timedelta(seconds=1) if end == end.normalize() else end
+
+
+def month_ends(dates: pd.DatetimeIndex) -> np.ndarray:
+    """True on each month's last candle. The newest candle only counts once the month is over:
+    until then nobody knows it was the last one."""
+    now = pd.Timestamp.now(tz=TIMEZONE).tz_localize(None)
+    month = dates.to_period("M")
+    return np.asarray(month != month[1:].append(pd.PeriodIndex([now.to_period("M")])))

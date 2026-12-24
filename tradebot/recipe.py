@@ -410,9 +410,7 @@ def signal(df: pd.DataFrame, recipe: dict, params: dict | None = None) -> pd.Ser
         pos[i] = 1.0 if on else 0.0
     out = pd.Series(pos, index=df.index)
     if recipe.get("rebalance") == "monthly":
-        month = df.index.to_period("M")
-        last = pd.Series(month, index=df.index) != pd.Series(month, index=df.index).shift(-1)
-        out = out.where(last).ffill().fillna(0.0)
+        out = out.where(bars.month_ends(df.index)).ffill().fillna(0.0)
     return out
 
 

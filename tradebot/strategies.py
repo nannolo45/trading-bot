@@ -16,6 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import bars
+
 
 # --------------------------------------------------------------- helpers --
 def _hold(entry: pd.Series, exit_: pd.Series) -> pd.Series:
@@ -48,8 +50,7 @@ def _trend_ok(close: pd.Series, trend: int) -> pd.Series:
 
 
 def _month_end_only(daily: pd.Series) -> pd.Series:
-    month_end = daily.groupby(daily.index.to_period("M")).tail(1).index
-    return daily.where(daily.index.isin(month_end)).ffill().fillna(0.0)
+    return daily.where(bars.month_ends(daily.index)).ffill().fillna(0.0)
 
 
 def _day_end_only(signal: pd.Series) -> pd.Series:
