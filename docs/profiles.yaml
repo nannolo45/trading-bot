@@ -1,0 +1,398 @@
+# What each strategy page shows under "How it behaves". Numbers in percent, July 2008 to 28 December 2026, in euros,
+# after 0.1% per trade, before tax. "invented" = typical result after 12 months, from 60 different starting days.
+# "worst_year", "typical_year" and "best_year" are any 12 months, not calendar years.
+# "params" are the settings the numbers were measured with.
+fund:
+  per_year: 14.3
+  worst_drop: -39
+  worst_year: -22
+  typical_year: 15
+  best_year: 62
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: -38
+    Covid crash, 19 Feb to 23 Mar 2020: -34
+    Covid rebound, to Aug 2020: 42
+    Inflation year 2022: -14
+    Tariff shock, 19 Feb to 8 Apr 2025: -19
+    Tariff rebound, to Jul 2025: 18
+  invented:
+    Quiet year: 8
+    20% crash in one day, back in 3 months: 6
+    20% crash in one day, then down to -45%: -42
+    Slow slide of 30%: -30
+    Stocks, bonds and gold fall together: -23
+    Up and down by 12%, going nowhere: 0
+    The 10 biggest companies lose half: -16
+    Recent winners lose 35% in two weeks: 2
+    The dollar loses 20%: -16
+    Rally of 40%: 40
+portfolio:steady_trend_stocks:
+  stick: At least 3 years. After 1 year it had lost money in 22% of past periods, after 3 years in 2%. One stock
+    is typically held for 2 months.
+  faster: No. Weekly checks made 11.7% a year instead of 13.4%, and a 1-month look-back checked weekly only 2.3%.
+  helps: Long falls. It was in cash from September 2008 to March 2009, while the fund lost 38%.
+  hurts: Quick rebounds and up-and-down markets, because it sells low and buys back late. Also a sudden collapse
+    of recent winners, which are exactly what it holds.
+  share: A calmer partner for an S&P 500 fund rather than a way to beat it. Since 2018 it made 9.6% a year before
+    tax, against 14.9% for the fund. The years before look better partly because it was chosen on them.
+  tested_on: the S&P 500 companies of the time
+  per_year: 13.4
+  worst_drop: -25
+  worst_year: -17
+  typical_year: 12
+  best_year: 80
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -10
+    Covid rebound, to Aug 2020: 12
+    Inflation year 2022: -10
+    Tariff shock, 19 Feb to 8 Apr 2025: -16
+    Tariff rebound, to Jul 2025: -3
+  invented:
+    Quiet year: 4
+    20% crash in one day, back in 3 months: -8
+    20% crash in one day, then down to -45%: -18
+    Slow slide of 30%: -5
+    Stocks, bonds and gold fall together: -5
+    Up and down by 12%, going nowhere: -17
+    The 10 biggest companies lose half: -6
+    Recent winners lose 35% in two weeks: -22
+    The dollar loses 20%: -17
+    Rally of 40%: 34
+portfolio:stocks_bonds_gold:
+  stick: At least 3 years. After 1 year it had lost money in 22% of past periods, after 3 years in 5%. It keeps
+    one fund for about 2 months, sometimes much longer.
+  faster: No. Weekly checks made 8.4% a year instead of 9.7%.
+  helps: Long falls in stocks, and a weak dollar when gold rises.
+  hurts: Years when stocks, bonds and gold fall together. In 2022 it lost 25%, more than the fund. It also reacts
+    late to quick turns.
+  share: A calmer partner for an S&P 500 fund. In 2020 it moved to gold just before the crash by a hair, so part
+    of that good result was luck.
+  tested_on: its own three funds
+  per_year: 9.7
+  worst_drop: -25
+  worst_year: -25
+  typical_year: 11
+  best_year: 70
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: -8
+    Covid crash, 19 Feb to 23 Mar 2020: -3
+    Covid rebound, to Aug 2020: 15
+    Inflation year 2022: -25
+    Tariff shock, 19 Feb to 8 Apr 2025: -2
+    Tariff rebound, to Jul 2025: 5
+  invented:
+    Quiet year: 0
+    20% crash in one day, back in 3 months: -11
+    20% crash in one day, then down to -45%: -15
+    Slow slide of 30%: -6
+    Stocks, bonds and gold fall together: -25
+    Up and down by 12%, going nowhere: -19
+    The 10 biggest companies lose half: -9
+    Recent winners lose 35% in two weeks: -5
+    The dollar loses 20%: -1
+    Rally of 40%: 28
+portfolio:trend_vote:
+  stick: At least 5 years. It keeps a position for about 11 months, and once waited 3.3 years for a new high.
+  faster: Not tested as a mix. Its fastest part, the Donchian rule, earned much less on its own.
+  helps: Slow slides and long falls. It was out during the 2008 crash.
+  hurts: Fast crashes. In 2020 it fell as much as the fund, then missed half of the rebound.
+  share: 'Little upside: it earned less than the fund, with a somewhat smaller worst drop.'
+  tested_on: the S&P 500 fund alone
+  per_year: 9.6
+  worst_drop: -34
+  worst_year: -23
+  typical_year: 11
+  best_year: 52
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -34
+    Covid rebound, to Aug 2020: 20
+    Inflation year 2022: -7
+    Tariff shock, 19 Feb to 8 Apr 2025: -19
+    Tariff rebound, to Jul 2025: 4
+  invented:
+    Quiet year: 5
+    20% crash in one day, back in 3 months: -10
+    20% crash in one day, then down to -45%: -22
+    Slow slide of 30%: -9
+    Stocks, bonds and gold fall together: -11
+    Up and down by 12%, going nowhere: -16
+    The 10 biggest companies lose half: -12
+    Recent winners lose 35% in two weeks: -4
+    The dollar loses 20%: -17
+    Rally of 40%: 40
+portfolio:core:
+  stick: At least 5 years. Its 12-month rule changes its mind rarely, about once in two years.
+  faster: No. In an earlier test, daily checks were worse than monthly ones for nearly every setting.
+  helps: Long falls such as 2008.
+  hurts: Fast crashes. In 2020 the rule stayed in and took the whole fall. Version 2 adds stop-losses, which these
+    numbers leave out.
+  share: The rule came closest to the fund of all the timing rules, but did not beat it.
+  tested_on: the S&P 500 fund alone, with the momentum rule only
+  per_year: 13.5
+  worst_drop: -34
+  worst_year: -17
+  typical_year: 13
+  best_year: 59
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -34
+    Covid rebound, to Aug 2020: 39
+    Inflation year 2022: -9
+    Tariff shock, 19 Feb to 8 Apr 2025: -19
+    Tariff rebound, to Jul 2025: 18
+  invented:
+    Quiet year: 8
+    20% crash in one day, back in 3 months: 0
+    20% crash in one day, then down to -45%: -26
+    Slow slide of 30%: -15
+    Stocks, bonds and gold fall together: -16
+    Up and down by 12%, going nowhere: -6
+    The 10 biggest companies lose half: -17
+    Recent winners lose 35% in two weeks: 0
+    The dollar loses 20%: -16
+    Rally of 40%: 40
+sma_crossover:
+  stick: At least 5 years. One position typically lasts 18 months, so a year shows only one decision or none.
+  faster: A 20/100 average (see the EMA crossover) earned less. Hours were not tested for this rule.
+  helps: Long falls. It was out during the 2008 crash.
+  hurts: Fast crashes. In 2020 it took the whole 34% fall, then missed most of the rebound.
+  share: 'Little upside: less return than the fund and only a slightly smaller worst drop.'
+  tested_on: the S&P 500 fund alone
+  params:
+    fast: 50
+    slow: 200
+  per_year: 10.6
+  worst_drop: -34
+  worst_year: -19
+  typical_year: 12
+  best_year: 52
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -34
+    Covid rebound, to Aug 2020: 15
+    Inflation year 2022: -7
+    Tariff shock, 19 Feb to 8 Apr 2025: -19
+    Tariff rebound, to Jul 2025: 4
+  invented:
+    Quiet year: 5
+    20% crash in one day, back in 3 months: -9
+    20% crash in one day, then down to -45%: -22
+    Slow slide of 30%: -9
+    Stocks, bonds and gold fall together: -10
+    Up and down by 12%, going nowhere: -12
+    The 10 biggest companies lose half: -14
+    Recent winners lose 35% in two weeks: -4
+    The dollar loses 20%: -17
+    Rally of 40%: 40
+ema_crossover:
+  stick: At least 5 years. One position typically lasts 6 months.
+  faster: This is already the faster trend rule. It cut the worst drop to 25%, but earned less than the slower SMA
+    version.
+  helps: Long falls, and more of a fast crash than the slower rules. In 2020 it lost 22% against 34%.
+  hurts: Up-and-down markets. In 2022 it lost 20%, more than the fund.
+  share: 'Little upside: a smaller worst drop for a clearly lower return.'
+  tested_on: the S&P 500 fund alone
+  params:
+    fast: 20
+    slow: 100
+  per_year: 9.1
+  worst_drop: -25
+  worst_year: -22
+  typical_year: 10
+  best_year: 45
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -22
+    Covid rebound, to Aug 2020: 6
+    Inflation year 2022: -20
+    Tariff shock, 19 Feb to 8 Apr 2025: -13
+    Tariff rebound, to Jul 2025: 6
+  invented:
+    Quiet year: 4
+    20% crash in one day, back in 3 months: -14
+    20% crash in one day, then down to -45%: -21
+    Slow slide of 30%: -6
+    Stocks, bonds and gold fall together: -7
+    Up and down by 12%, going nowhere: -18
+    The 10 biggest companies lose half: -9
+    Recent winners lose 35% in two weeks: -4
+    The dollar loses 20%: -18
+    Rally of 40%: 38
+macd_trend:
+  stick: A trade lasts about 2 weeks. Judge it after at least 3 years, because each trade is small.
+  faster: It is already short-term. It changes position so often that costs eat much of the gain.
+  helps: Most crashes. It lost 5% in the 2020 crash and gained 1% in 2022.
+  hurts: Costs and strong rallies. It is invested only 41% of the time.
+  share: 'No upside worth paying for: 3.3% a year, with the smallest worst drop of these rules.'
+  tested_on: the S&P 500 fund alone
+  params:
+    fast: 12
+    slow: 26
+    signal: 9
+    require_positive: 1
+  per_year: 3.3
+  worst_drop: -13
+  worst_year: -7
+  typical_year: 4
+  best_year: 17
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: -4
+    Covid crash, 19 Feb to 23 Mar 2020: -5
+    Covid rebound, to Aug 2020: 2
+    Inflation year 2022: 1
+    Tariff shock, 19 Feb to 8 Apr 2025: -2
+    Tariff rebound, to Jul 2025: 5
+  invented:
+    Quiet year: 2
+    20% crash in one day, back in 3 months: 3
+    20% crash in one day, then down to -45%: -11
+    Slow slide of 30%: -7
+    Stocks, bonds and gold fall together: -7
+    Up and down by 12%, going nowhere: 12
+    The 10 biggest companies lose half: -4
+    Recent winners lose 35% in two weeks: -1
+    The dollar loses 20%: -8
+    Rally of 40%: 15
+momentum:
+  stick: At least 5 years. One position typically lasts 2 years, so a single year says almost nothing.
+  faster: No. Looking back 1, 3 or 6 months did not hold up in earlier tests, and hourly versions did worse than
+    holding.
+  helps: Long falls such as 2008.
+  hurts: Fast crashes. In 2020 it took the whole 34% fall, but it also caught most of the rebound.
+  share: The closest to the fund of all the timing rules, but it did not beat it.
+  tested_on: the S&P 500 fund alone
+  params:
+    lookback: 252
+    skip: 21
+    rebalance: monthly
+  per_year: 13.5
+  worst_drop: -34
+  worst_year: -17
+  typical_year: 13
+  best_year: 59
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -34
+    Covid rebound, to Aug 2020: 39
+    Inflation year 2022: -9
+    Tariff shock, 19 Feb to 8 Apr 2025: -19
+    Tariff rebound, to Jul 2025: 18
+  invented:
+    Quiet year: 8
+    20% crash in one day, back in 3 months: 0
+    20% crash in one day, then down to -45%: -26
+    Slow slide of 30%: -15
+    Stocks, bonds and gold fall together: -16
+    Up and down by 12%, going nowhere: -6
+    The 10 biggest companies lose half: -17
+    Recent winners lose 35% in two weeks: 0
+    The dollar loses 20%: -16
+    Rally of 40%: 40
+donchian_breakout:
+  stick: At least 5 years. A trade lasts about 6 weeks, and it once waited 6.2 years for a new high.
+  faster: No sign of it. Single stocks that reached a new 55-day high did slightly worse than the average stock
+    afterwards.
+  helps: Crashes. It lost 8% in the 2020 crash and nothing in the 2008 one.
+  hurts: Up-and-down markets with many false breakouts. It also misses about half of the good times.
+  share: 'Low upside: 5.0% a year against 14.3% for the fund.'
+  tested_on: the S&P 500 fund alone
+  params:
+    entry: 55
+    exit: 20
+  per_year: 5.0
+  worst_drop: -24
+  worst_year: -21
+  typical_year: 4
+  best_year: 34
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -8
+    Covid rebound, to Aug 2020: 8
+    Inflation year 2022: -12
+    Tariff shock, 19 Feb to 8 Apr 2025: -4
+    Tariff rebound, to Jul 2025: 6
+  invented:
+    Quiet year: 1
+    20% crash in one day, back in 3 months: -11
+    20% crash in one day, then down to -45%: -17
+    Slow slide of 30%: -4
+    Stocks, bonds and gold fall together: -7
+    Up and down by 12%, going nowhere: -10
+    The 10 biggest companies lose half: -4
+    Recent winners lose 35% in two weeks: -1
+    The dollar loses 20%: -10
+    Rally of 40%: 23
+rsi_mean_reversion:
+  stick: 'A trade lasts about 4 days. As a strategy on its own it is not worth waiting for: only 79% of 3-year periods
+    made money.'
+  faster: It is already the short-term setup. The bounce after a dip in the S&P 500 was 0.83% in five days before
+    2008 and 0.41% since, against 0.20% for any five days. Costs take most of that.
+  helps: Most shocks, simply because it is in cash 85% of the time.
+  hurts: Trading costs, and a dip that keeps falling, as in 2025.
+  share: 'Very low upside: 1.7% a year.'
+  tested_on: the S&P 500 fund alone
+  params:
+    period: 2
+    lower: 10
+    upper: 70
+    trend: 200
+  per_year: 1.7
+  worst_drop: -18
+  worst_year: -12
+  typical_year: 3
+  best_year: 14
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -7
+    Covid rebound, to Aug 2020: 3
+    Inflation year 2022: -2
+    Tariff shock, 19 Feb to 8 Apr 2025: -11
+    Tariff rebound, to Jul 2025: 1
+  invented:
+    Quiet year: 0
+    20% crash in one day, back in 3 months: 1
+    20% crash in one day, then down to -45%: 0
+    Slow slide of 30%: -1
+    Stocks, bonds and gold fall together: 0
+    Up and down by 12%, going nowhere: -11
+    The 10 biggest companies lose half: -2
+    Recent winners lose 35% in two weeks: -1
+    The dollar loses 20%: -3
+    Rally of 40%: 5
+bollinger_reversion:
+  stick: 'A trade lasts about 2 weeks. On its own it is not worth waiting for: it once needed 7.2 years for a new
+    high.'
+  faster: It is already a short-term setup, and the bounce after a dip barely covers costs.
+  helps: Slow falls, because it only buys above the 200-day average and is in cash 88% of the time.
+  hurts: A sudden crash that starts with a small dip. In 2020 it bought the first dip and lost 29%.
+  share: 'Very low upside: 2.5% a year, with a worst drop almost as large as some stronger rules.'
+  tested_on: the S&P 500 fund alone
+  params:
+    period: 20
+    num_std: 2.0
+    trend: 200
+  per_year: 2.5
+  worst_drop: -29
+  worst_year: -27
+  typical_year: 2
+  best_year: 33
+  crashes:
+    Financial crisis, Sep 2008 to Mar 2009: 0
+    Covid crash, 19 Feb to 23 Mar 2020: -29
+    Covid rebound, to Aug 2020: 20
+    Inflation year 2022: -3
+    Tariff shock, 19 Feb to 8 Apr 2025: -6
+    Tariff rebound, to Jul 2025: 0
+  invented:
+    Quiet year: 0
+    20% crash in one day, back in 3 months: 0
+    20% crash in one day, then down to -45%: 0
+    Slow slide of 30%: -1
+    Stocks, bonds and gold fall together: 0
+    Up and down by 12%, going nowhere: -5
+    The 10 biggest companies lose half: -1
+    Recent winners lose 35% in two weeks: 0
+    The dollar loses 20%: -2
+    Rally of 40%: 2

@@ -8,6 +8,7 @@ import streamlit as st
 import yaml
 
 from tradebot import library
+from ui import profile
 from ui.common import (candle_choice, chips, go_button, guide_section, page_header, param_inputs, run_backtest, show_run,
                        version_table)
 
@@ -77,6 +78,7 @@ def render(cfg: dict) -> None:
                + (f" · tweaked from {library.label(spec['parent'])}" if spec.get("parent") else "")
                + (f" · {spec['notes']}" if spec.get("notes") else ""))
     explain(spec)
+    profile.render(spec)
     if spec.get("recipe"):
         with st.expander("Rules of this recipe" + (" · crystallized by the AI lab" if spec.get("crystallized") else "")):
             st.code(yaml.safe_dump(spec["recipe"], sort_keys=False, allow_unicode=True), language="yaml")

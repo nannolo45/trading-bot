@@ -207,7 +207,8 @@ A new strategy idea usually doesn't need Python: write it as a rule recipe in th
 strategy lab (`python lab.py draft my_idea --recipe idea.yaml`, see docs/LAB.md).
 To add a new kind of strategy in code, write a function in `tradebot/strategies.py`,
 register it in `STRATEGIES` and `PARAMS`, add `strategies/<name>/v001.yaml`, and
-add a section to `docs/STRATEGIES.md` whose heading ends in `` (`<name>`) ``.
+add a section to `docs/STRATEGIES.md` whose heading ends in `` (`<name>`) ``. A profile in
+`docs/profiles.yaml` is optional.
 
 ## Turn on paper trading (later)
 
@@ -287,6 +288,7 @@ paper_trade.py         IBKR paper trading (off by default)
 config.yaml            instruments, default strategies, fees, tax, IBKR settings
 strategies/            strategy library: <name>/vNNN.yaml, results.csv, validation.csv
 docs/STRATEGIES.md     strategy guide (also in the app)
+docs/profiles.yaml     "How it behaves" on each strategy page: crash tests, holding time, upside
 tradebot/data.py       Yahoo download, cache, synthetic demo data
 tradebot/strategies.py strategy logic and parameter ranges
 tradebot/library.py    loading and saving strategy versions
