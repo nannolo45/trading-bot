@@ -2,9 +2,11 @@
 
 # Shown in the app's sidebar, so you can see that an update worked.
 # Bump both on every update.
-__version__ = "1.25"
-BUILD_DATE = "2026-12-24"
+__version__ = "1.26"
+BUILD_DATE = "2026-12-29"
 CHANGES = {
+    "1.26": "Strategy and portfolio pages show how each one behaves: how long to stick with it, whether a faster version "
+            "works, what it helps against, its upside, and how it did in real crashes and invented shocks.",
     "1.25": "New page Bots & agents > Share with Claude: sends the paper account's numbers to a private GitHub "
             "repository every weekday evening, so the weekly check can use real fills. Off until you add a key.",
     "1.24": "New portfolio steady_trend_stocks: each month it holds the ten S&P 500 stocks that rose most steadily, "

@@ -11,7 +11,7 @@ import yaml
 
 from tradebot import bars, library, portfolio, universes
 from tradebot.report import summarise
-from ui import common
+from ui import common, profile
 
 MARKET_RULE = {"yahoo": "^GSPC", "average": 200}
 SIZING_HELP = {
@@ -157,6 +157,7 @@ def render(cfg: dict) -> None:
         st.write(spec["notes"])
     st.caption(f"Created {spec.get('created', '?')}"
                + (f" · tweaked from {library.label(spec['parent'])}" if spec.get("parent") else ""))
+    profile.render(spec)
 
     with st.container(border=True):
         new = settings_form(spec, f"f_{spec['ref']}")
